@@ -11,14 +11,14 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..legacy import convert_legacy_backup
-from ..models import Account, Budget, Category, Config, Currency, ExchangeRate, Recurring, Transaction
+from ..models import Account, Budget, Category, Config, Currency, ExchangeRate, Recurring, Rule, Transaction
 from ..services.converter import Converter
 from ..services.finance import base_value, currencies_by_account
 
 router = APIRouter(prefix="/data", tags=["data"])
 
 # Insertion order respecting foreign keys.
-TABLES = [Config, Currency, ExchangeRate, Account, Category, Recurring, Transaction, Budget]
+TABLES = [Config, Currency, ExchangeRate, Account, Category, Rule, Recurring, Transaction, Budget]
 
 
 def _row(obj) -> dict:

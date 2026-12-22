@@ -64,6 +64,18 @@ class Category(Base):
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
+class Rule(Base):
+    """Auto-categorization: when a transaction note contains `pattern`, it gets `category_id`."""
+
+    __tablename__ = "rules"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    pattern: Mapped[str] = mapped_column(String(100))
+    type: Mapped[str] = mapped_column(String(10))  # expense|income
+    category_id: Mapped[int] = mapped_column(ForeignKey("categories.id", ondelete="CASCADE"), index=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+
+
 class Transaction(Base):
     __tablename__ = "transactions"
     id: Mapped[int] = mapped_column(primary_key=True)

@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
-import { api, refreshAll, useCategories, useAccounts, useCurrencies } from "@/lib/api";
+import { api, refreshAll, useAccounts, useCategories, useCurrencies, useRules } from "@/lib/api";
+import { matchRule } from "@/lib/rules";
 import { formatMoney, todayISO } from "@/lib/format";
 import type { Transaction, TransactionIn, TransactionType } from "@/lib/types";
 import { Button, cx, ErrorMsg, Field, Input, Modal, Select } from "./ui";
@@ -42,6 +43,7 @@ function TransactionForm({ initial, onDone }: { initial?: Transaction | Partial<
   const { data: accounts = [], isLoading: loadingAccounts } = useAccounts();
   const { data: categories = [] } = useCategories();
   const { data: currencies = [] } = useCurrencies();
+  const { data: rules = [] } = useRules();
   const editing = initial && "id" in initial ? (initial as Transaction) : null;
   const active = accounts.filter((c) => !c.archived || c.id === initial?.account_id || c.id === initial?.destination_account_id);
 
@@ -54,6 +56,7 @@ function TransactionForm({ initial, onDone }: { initial?: Transaction | Partial<
   const [destinationManual, setDestinationManual] = useState(!!editing);
   const [categoryId, setCategoryId] = useState<number | "">(initial?.category_id ?? "");
   const [note, setNote] = useState(initial?.note ?? "");
+  const [categoryTouched, setCategoryTouched] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [saving, setSaving] = useState(false);
 
@@ -63,7 +66,9 @@ function TransactionForm({ initial, onDone }: { initial?: Transaction | Partial<
   const account = accounts.find((c) => c.id === accountEffective);
   const destination = accounts.find((c) => c.id === destinationEffective);
   const cats = categories.filter((c) => c.type === type && (!c.archived || c.id === categoryId));
-  const catSel = cats.some((c) => c.id === categoryId) ? categoryId : (cats[0]?.id ?? "");
+  // A rule matching the note picks the category until the user chooses one by hand.
+  const ruleCategory = !editing && !categoryTouched ? matchRule(rules, note, type, categories) : null;
+  const catSel = ruleCategory ?? (cats.some((c) => c.id === categoryId) ? categoryId : (cats[0]?.id ?? ""));
   const exchange = type === "transfer" && account && destination && account.currency_code !== destination.currency_code;
 
   // Suggested destination amount based on current rates.
@@ -206,13 +211,13 @@ function TransactionForm({ initial, onDone }: { initial?: Transaction | Partial<
           )}
         </>
       ) : (
-        <Field label={t("common.category")} group>
+        <Field label={t("common.category")} group hint={ruleCategory ? t("transactionForm.chosen_by_rule") : undefined}>
           <div className="flex flex-wrap gap-1.5">
             {cats.map((c) => (
               <button
                 type="button"
                 key={c.id}
-                onClick={() => setCategoryId(c.id)}
+                onClick={() => { setCategoryId(c.id); setCategoryTouched(true); }}
                 className={cx(
                   "cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium transition",
                   catSel === c.id ? "text-white" : "border-line text-fg hover:bg-surface-2",

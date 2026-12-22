@@ -5,6 +5,7 @@ import { Badge, Button, Card, Dot, ErrorMsg, Field, Input, Loading, Modal, PageH
 import { api, refreshAll, useCategories, useConfig, useCurrencies, useRates } from "@/lib/api";
 import { shortDate, todayISO } from "@/lib/format";
 import type { Category, CategoryIn, Currency } from "@/lib/types";
+import { RulesCard } from "@/components/RulesCard";
 import { LANGS, useLang, useT, useTx, type Lang } from "@/lib/i18n";
 
 export default function SettingsPage() {
@@ -16,6 +17,7 @@ export default function SettingsPage() {
         <LanguageCard />
         <CurrenciesCard />
         <CategoriesCard />
+        <RulesCard />
         <DataCard />
       </div>
     </>

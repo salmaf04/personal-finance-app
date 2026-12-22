@@ -9,6 +9,7 @@ from ..db import get_db
 from ..models import Account, Category, Transaction
 from ..schemas import TransactionIn, TransactionOut, TransactionsPage
 from ..services.converter import Converter
+from ..services.rules import match_category
 from ..services.finance import base_value, currencies_by_account
 
 router = APIRouter(prefix="/transactions", tags=["transactions"])
@@ -31,6 +32,10 @@ def _validar(db: Session, data: TransactionIn) -> None:
             else:
                 data.destination_amount = data.amount
     else:
+        if data.category_id is None:  # no category given: try the auto-categorization rules
+            data.category_id = match_category(db, data.note, data.type)
+            if data.category_id is None:
+                raise HTTPException(422, "Expenses and income need a category")
         cat = db.get(Category, data.category_id)
         if not cat:
             raise HTTPException(422, "Category not found")

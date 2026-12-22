@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .db import Base, SessionLocal, engine
 from .legacy import migrate_legacy_database
-from .routers import accounts, analysis, categories, currencies, data, planning, transactions
+from .routers import accounts, analysis, categories, currencies, data, planning, rules, transactions
 from .seed import seed_defaults
 
 
@@ -31,7 +31,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-for r in (currencies, accounts, categories, transactions, planning, analysis, data):
+for r in (currencies, accounts, categories, rules, transactions, planning, analysis, data):
     app.include_router(r.router, prefix="/api")
 
 

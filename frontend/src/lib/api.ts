@@ -8,6 +8,7 @@ import type {
   BudgetStatus,
   Projection,
   Recurring,
+  Rule,
   Summary,
   Rate,
 } from "./types";
@@ -61,6 +62,7 @@ export const useTrend = (months: number, until?: string) =>
 export const useProjection = () => useSWR<Projection>("/analysis/projection", fetcher);
 export const useBudgets = (month?: string) =>
   useSWR<BudgetStatus[]>(`/budgets/status${month ? `?month=${month}` : ""}`, fetcher);
+export const useRules = () => useSWR<Rule[]>("/rules", fetcher);
 export const useRecurring = () => useSWR<Recurring[]>("/recurring", fetcher);
 export const usePending = () => useSWR<Recurring[]>("/recurring/pending", fetcher);
 

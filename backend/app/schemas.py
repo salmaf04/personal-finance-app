@@ -114,6 +114,29 @@ class CategoryOut(ORM):
     archived: bool
 
 
+# ---------- Rules ----------
+class RuleIn(BaseModel):
+    pattern: Annotated[str, Field(min_length=1, max_length=100)]
+    type: CategoryType
+    category_id: int
+    active: bool = True
+    sort_order: int = 0
+
+
+class RuleOut(ORM):
+    id: int
+    pattern: str
+    type: str
+    category_id: int
+    active: bool
+    sort_order: int
+
+
+class RuleApplyResult(BaseModel):
+    matched: int
+    changed: int
+
+
 # ---------- Transactions ----------
 class TransactionIn(BaseModel):
     type: TransactionType
@@ -134,8 +157,6 @@ class TransactionIn(BaseModel):
                 raise ValueError("Source and destination accounts must be different")
             self.category_id = None
         else:
-            if self.category_id is None:
-                raise ValueError("Expenses and income need a category")
             self.destination_account_id = None
             self.destination_amount = None
         return self

@@ -176,3 +176,71 @@ def test_import_backup_made_before_the_english_rename(client):
     assert account["name"] == "Efectivo" and account["type"] == "cash"
     assert account["balance"] == pytest.approx(87.66)
     assert client.get("/api/categories").json()[0]["name"] == "Food"
+
+
+def rule(client, pattern, category, type="expense", **kw):
+    r = client.post("/api/rules", json={"pattern": pattern, "type": type, "category_id": category, **kw})
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def test_rule_fills_the_category_when_none_is_given(client):
+    usd = account(client, "USD", "USD", 100)
+    transport, food = cat(client, "Transport"), cat(client, "Food")
+    rule(client, "gasolina", transport)
+    # case and accents do not matter
+    t = txn(client, type="expense", date="2026-03-01", account_id=usd, amount=10, note="Gasolína del carro")
+    assert t["category_id"] == transport
+    # an explicit category always wins over the rules
+    t = txn(client, type="expense", date="2026-03-01", account_id=usd, amount=10, note="gasolina", category_id=food)
+    assert t["category_id"] == food
+    # no rule matches and no category: still an error
+    r = client.post("/api/transactions", json={"type": "expense", "date": "2026-03-01", "account_id": usd, "amount": 5, "note": "otra cosa"})
+    assert r.status_code == 422
+
+
+def test_rules_respect_type_order_and_active_flag(client):
+    usd = account(client, "USD", "USD")
+    food, transport, salary = cat(client, "Food"), cat(client, "Transport"), cat(client, "Salary")
+    first = rule(client, "super", food, sort_order=0)
+    rule(client, "super", transport, sort_order=1)
+    rule(client, "super", salary, type="income")
+    assert txn(client, type="expense", date="2026-03-01", account_id=usd, amount=1, note="super mercado")["category_id"] == food
+    assert txn(client, type="income", date="2026-03-01", account_id=usd, amount=1, note="super bonus")["category_id"] == salary
+    client.put(f"/api/rules/{first['id']}", json={**first, "active": False})
+    assert txn(client, type="expense", date="2026-03-01", account_id=usd, amount=1, note="super mercado")["category_id"] == transport
+
+
+def test_rule_category_must_match_its_type(client):
+    r = client.post("/api/rules", json={"pattern": "x", "type": "expense", "category_id": cat(client, "Salary")})
+    assert r.status_code == 422
+
+
+def test_apply_rules_to_existing_transactions(client):
+    usd = account(client, "USD", "USD", 100)
+    food, transport = cat(client, "Food"), cat(client, "Transport")
+    a = txn(client, type="expense", date="2026-03-01", account_id=usd, amount=1, note="gasolina", category_id=food)
+    txn(client, type="expense", date="2026-03-02", account_id=usd, amount=1, note="gasolina", category_id=transport)
+    txn(client, type="expense", date="2026-03-03", account_id=usd, amount=1, note="pan", category_id=food)
+    rule(client, "gasolina", transport)
+    preview = client.post("/api/rules/apply").json()  # dry run by default
+    assert preview == {"matched": 2, "changed": 1}
+    assert client.get("/api/transactions").json()["items"][-1]["category_id"] == food  # nothing saved yet
+    assert client.post("/api/rules/apply", params={"dry_run": False}).json() == {"matched": 2, "changed": 1}
+    items = {t["id"]: t for t in client.get("/api/transactions").json()["items"]}
+    assert items[a["id"]]["category_id"] == transport
+
+
+def test_rules_follow_a_deleted_category_and_survive_a_backup(client):
+    usd = account(client, "USD", "USD")
+    food, other = cat(client, "Food"), cat(client, "Other expenses")
+    rule(client, "pan", food)
+    txn(client, type="expense", date="2026-03-01", account_id=usd, amount=1, category_id=food)
+    assert client.delete(f"/api/categories/{food}", params={"move_to": other}).status_code == 204
+    assert client.get("/api/rules").json()[0]["category_id"] == other
+    backup = client.get("/api/data/export").json()
+    assert len(backup["rules"]) == 1
+    client.delete("/api/data/all")
+    assert client.get("/api/rules").json() == []
+    assert client.post("/api/data/import", json=backup).status_code == 200
+    assert client.get("/api/rules").json()[0]["pattern"] == "pan"

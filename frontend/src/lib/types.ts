@@ -185,3 +185,17 @@ export interface Projection {
   categories: (CategoryTotal & { projected: number })[];
   alerts: Alert[];
 }
+
+export interface Rule {
+  id: number;
+  pattern: string;
+  type: CategoryType;
+  category_id: number;
+  active: boolean;
+  sort_order: number;
+}
+export type RuleIn = Omit<Rule, "id">;
+export interface RuleApplyResult {
+  matched: number;
+  changed: number;
+}

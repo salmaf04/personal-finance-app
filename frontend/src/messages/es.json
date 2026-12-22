@@ -144,6 +144,7 @@
     "provide_the_exchange_rate_relative": "Indica la tasa de cambio respecto a la moneda principal",
     "rate_not_found": "Tasa no encontrada",
     "recurring_item_not_found": "Recurrente no encontrado",
+    "rule_not_found": "Regla no encontrada",
     "source_and_destination_accounts_must": "La cuenta origen y destino deben ser distintas",
     "that_currency_already_exists": "Esa moneda ya existe",
     "the_base_currency_is_always": "La moneda principal siempre vale 1",
@@ -263,6 +264,24 @@
     "recurring": "Recurrentes",
     "you_have_no_recurring_transactions": "No tienes movimientos recurrentes."
   },
+  "rules": {
+    "active": "Activa",
+    "add": "+ Regla",
+    "applied": "{changed} movimientos actualizados.",
+    "apply": "Aplicar a movimientos existentes",
+    "apply_confirm": "{changed} de {matched} movimientos que coinciden cambiarán de categoría. ¿Continuar?",
+    "apply_none": "Ningún movimiento cambiaría.",
+    "contains": "La nota contiene",
+    "delete_confirm": "¿Borrar esta regla?",
+    "edit_rule": "Editar regla",
+    "empty": "Aún no hay reglas. Ejemplo: la nota contiene «gasolina» → Transporte.",
+    "inactive": "En pausa",
+    "intro": "Cuando la nota de un movimiento contiene el texto, la categoría se elige sola. Gana la primera regla que coincida; se ignoran mayúsculas y acentos.",
+    "new_rule": "Nueva regla",
+    "no_category": "No hay categorías de este tipo.",
+    "pattern_placeholder": "Ej: gasolina, uber, salario",
+    "title": "Reglas de categorización automática"
+  },
   "settings": {
     "add": "Añadir",
     "all_totals_analysis_and_projections": "Todos los totales, análisis y proyecciones se expresan en esta moneda.",
@@ -311,6 +330,7 @@
   },
   "transactionForm": {
     "calculated_with_your_current_rate": "Calculado con tu tasa actual. Cámbialo si recibiste otra cantidad (la tasa real del cambio).",
+    "chosen_by_rule": "Categoría elegida por una regla",
     "delete_this_transaction": "¿Eliminar este movimiento?",
     "e_g_groceries_gas_gift": "Ej: mercado, gasolina, regalo…",
     "edit_transaction": "Editar movimiento",

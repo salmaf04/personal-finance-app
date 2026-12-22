@@ -144,6 +144,7 @@
     "provide_the_exchange_rate_relative": "Provide the exchange rate relative to the base currency",
     "rate_not_found": "Rate not found",
     "recurring_item_not_found": "Recurring item not found",
+    "rule_not_found": "Rule not found",
     "source_and_destination_accounts_must": "Source and destination accounts must be different",
     "that_currency_already_exists": "That currency already exists",
     "the_base_currency_is_always": "The base currency is always worth 1",
@@ -263,6 +264,24 @@
     "recurring": "Recurring",
     "you_have_no_recurring_transactions": "You have no recurring transactions."
   },
+  "rules": {
+    "active": "Active",
+    "add": "+ Rule",
+    "applied": "{changed} transactions updated.",
+    "apply": "Apply to existing transactions",
+    "apply_confirm": "{changed} of {matched} matching transactions will change category. Continue?",
+    "apply_none": "No transaction would change.",
+    "contains": "Note contains",
+    "delete_confirm": "Delete this rule?",
+    "edit_rule": "Edit rule",
+    "empty": "No rules yet. Example: the note contains “gas” → Transport.",
+    "inactive": "Paused",
+    "intro": "When a transaction note contains the text, the category is chosen for you. The first matching rule wins; capitals and accents are ignored.",
+    "new_rule": "New rule",
+    "no_category": "There are no categories of this type.",
+    "pattern_placeholder": "E.g. gas, uber, salary",
+    "title": "Auto-categorization rules"
+  },
   "settings": {
     "add": "Add",
     "all_totals_analysis_and_projections": "All totals, analysis and projections are expressed in this currency.",
@@ -311,6 +330,7 @@
   },
   "transactionForm": {
     "calculated_with_your_current_rate": "Calculated with your current rate. Change it if you received a different amount (the real exchange rate).",
+    "chosen_by_rule": "Category chosen by a rule",
     "delete_this_transaction": "Delete this transaction?",
     "e_g_groceries_gas_gift": "E.g. groceries, gas, gift…",
     "edit_transaction": "Edit transaction",

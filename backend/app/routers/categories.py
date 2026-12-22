@@ -3,7 +3,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import Category, Recurring, Transaction
+from ..models import Category, Recurring, Rule, Transaction
 from ..schemas import CategoryIn, CategoryOut
 
 router = APIRouter(prefix="/categories", tags=["categories"])
@@ -51,5 +51,6 @@ def remove(cat_id: int, move_to: int | None = None, db: Session = Depends(get_db
             raise HTTPException(409, "The category has transactions: choose another category of the same type to move them to")
         db.execute(update(Transaction).where(Transaction.category_id == c.id).values(category_id=destination.id))
         db.execute(update(Recurring).where(Recurring.category_id == c.id).values(category_id=destination.id))
+        db.execute(update(Rule).where(Rule.category_id == c.id).values(category_id=destination.id))
     db.delete(c)
     db.commit()
