@@ -1,17 +1,17 @@
-from datetime import date
+import datetime as dt
 from decimal import Decimal
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, model_validator
 
-# Decimal exacto internamente, número en el JSON (más cómodo en el frontend).
-Monto = Annotated[Decimal, PlainSerializer(lambda v: float(v), return_type=float, when_used="json")]
-MontoPositivo = Annotated[Decimal, Field(gt=0, max_digits=18, decimal_places=4)]
+# Exact Decimal internally, plain number in the JSON (easier on the frontend).
+Amount = Annotated[Decimal, PlainSerializer(lambda v: float(v), return_type=float, when_used="json")]
+PositiveAmount = Annotated[Decimal, Field(gt=0, max_digits=18, decimal_places=4)]
 
-TipoCuenta = Literal["efectivo", "banco", "tarjeta", "ahorro", "inversion", "otro"]
-TipoCategoria = Literal["gasto", "ingreso"]
-TipoMovimiento = Literal["gasto", "ingreso", "transferencia"]
-Frecuencia = Literal["semanal", "quincenal", "mensual", "anual"]
+AccountType = Literal["cash", "bank", "card", "savings", "investment", "other"]
+CategoryType = Literal["expense", "income"]
+TransactionType = Literal["expense", "income", "transfer"]
+Frequency = Literal["weekly", "biweekly", "monthly", "yearly"]
 Color = Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")]
 
 
@@ -21,198 +21,198 @@ class ORM(BaseModel):
 
 # ---------- Config ----------
 class ConfigOut(BaseModel):
-    moneda_base: str
+    base_currency: str
 
 
 class ConfigIn(BaseModel):
-    moneda_base: str
+    base_currency: str
 
 
-# ---------- Monedas ----------
-class MonedaIn(BaseModel):
-    codigo: Annotated[str, Field(min_length=2, max_length=10)]
-    nombre: str = ""
-    simbolo: str = ""
-    tasa: Annotated[Decimal, Field(gt=0)] | None = None
+# ---------- Currencies ----------
+class CurrencyIn(BaseModel):
+    code: Annotated[str, Field(min_length=2, max_length=10)]
+    name: str = ""
+    symbol: str = ""
+    rate: Annotated[Decimal, Field(gt=0)] | None = None
 
 
-class MonedaUpdate(BaseModel):
-    nombre: str | None = None
-    simbolo: str | None = None
+class CurrencyUpdate(BaseModel):
+    name: str | None = None
+    symbol: str | None = None
 
 
-class MonedaOut(BaseModel):
-    codigo: str
-    nombre: str
-    simbolo: str
-    es_base: bool
-    tasa_actual: Monto
-    fecha_tasa: date | None
+class CurrencyOut(BaseModel):
+    code: str
+    name: str
+    symbol: str
+    is_base: bool
+    current_rate: Amount
+    rate_date: dt.date | None
 
 
-class TasaIn(BaseModel):
-    fecha: date
-    tasa: Annotated[Decimal, Field(gt=0)]
+class RateIn(BaseModel):
+    date: dt.date
+    rate: Annotated[Decimal, Field(gt=0)]
 
 
-class TasaOut(ORM):
+class RateOut(ORM):
     id: int
-    moneda_codigo: str
-    fecha: date
-    tasa: Monto
+    currency_code: str
+    date: dt.date
+    rate: Amount
 
 
-# ---------- Cuentas ----------
-class CuentaIn(BaseModel):
-    nombre: Annotated[str, Field(min_length=1, max_length=80)]
-    tipo: TipoCuenta = "efectivo"
-    moneda_codigo: str
-    saldo_inicial: Decimal = Decimal(0)
+# ---------- Accounts ----------
+class AccountIn(BaseModel):
+    name: Annotated[str, Field(min_length=1, max_length=80)]
+    type: AccountType = "cash"
+    currency_code: str
+    initial_balance: Decimal = Decimal(0)
     color: Color = "#3d6df2"
-    incluir_en_total: bool = True
-    archivada: bool = False
-    orden: int = 0
+    include_in_total: bool = True
+    archived: bool = False
+    sort_order: int = 0
 
 
-class CuentaOut(ORM):
+class AccountOut(ORM):
     id: int
-    nombre: str
-    tipo: str
-    moneda_codigo: str
-    saldo_inicial: Monto
+    name: str
+    type: str
+    currency_code: str
+    initial_balance: Amount
     color: str
-    incluir_en_total: bool
-    archivada: bool
-    orden: int
-    saldo: Monto = Decimal(0)
-    saldo_base: Monto = Decimal(0)
-    num_movimientos: int = 0
+    include_in_total: bool
+    archived: bool
+    sort_order: int
+    balance: Amount = Decimal(0)
+    base_balance: Amount = Decimal(0)
+    transaction_count: int = 0
 
 
-class AjusteSaldoIn(BaseModel):
-    saldo_real: Decimal
-    fecha: date | None = None
+class BalanceAdjustmentIn(BaseModel):
+    actual_balance: Decimal
+    date: dt.date | None = None
 
 
-# ---------- Categorías ----------
-class CategoriaIn(BaseModel):
-    nombre: Annotated[str, Field(min_length=1, max_length=60)]
-    tipo: TipoCategoria
+# ---------- Categories ----------
+class CategoryIn(BaseModel):
+    name: Annotated[str, Field(min_length=1, max_length=60)]
+    type: CategoryType
     color: Color = "#888888"
-    icono: str = ""
-    excluir_de_analisis: bool = False
-    archivada: bool = False
+    icon: str = ""
+    exclude_from_analysis: bool = False
+    archived: bool = False
 
 
-class CategoriaOut(ORM):
+class CategoryOut(ORM):
     id: int
-    nombre: str
-    tipo: str
+    name: str
+    type: str
     color: str
-    icono: str
-    excluir_de_analisis: bool
-    archivada: bool
+    icon: str
+    exclude_from_analysis: bool
+    archived: bool
 
 
-# ---------- Movimientos ----------
-class MovimientoIn(BaseModel):
-    tipo: TipoMovimiento
-    fecha: date
-    cuenta_id: int
-    monto: MontoPositivo
-    categoria_id: int | None = None
-    cuenta_destino_id: int | None = None
-    monto_destino: MontoPositivo | None = None
-    nota: Annotated[str, Field(max_length=300)] = ""
+# ---------- Transactions ----------
+class TransactionIn(BaseModel):
+    type: TransactionType
+    date: dt.date
+    account_id: int
+    amount: PositiveAmount
+    category_id: int | None = None
+    destination_account_id: int | None = None
+    destination_amount: PositiveAmount | None = None
+    note: Annotated[str, Field(max_length=300)] = ""
 
     @model_validator(mode="after")
     def _validar(self):
-        if self.tipo == "transferencia":
-            if self.cuenta_destino_id is None:
-                raise ValueError("La transferencia necesita una cuenta destino")
-            if self.cuenta_destino_id == self.cuenta_id:
-                raise ValueError("La cuenta origen y destino deben ser distintas")
-            self.categoria_id = None
+        if self.type == "transfer":
+            if self.destination_account_id is None:
+                raise ValueError("A transfer needs a destination account")
+            if self.destination_account_id == self.account_id:
+                raise ValueError("Source and destination accounts must be different")
+            self.category_id = None
         else:
-            if self.categoria_id is None:
-                raise ValueError("Los gastos e ingresos necesitan una categoría")
-            self.cuenta_destino_id = None
-            self.monto_destino = None
+            if self.category_id is None:
+                raise ValueError("Expenses and income need a category")
+            self.destination_account_id = None
+            self.destination_amount = None
         return self
 
 
-class MovimientoOut(ORM):
+class TransactionOut(ORM):
     id: int
-    tipo: str
-    fecha: date
-    cuenta_id: int
-    monto: Monto
-    categoria_id: int | None
-    cuenta_destino_id: int | None
-    monto_destino: Monto | None
-    nota: str
-    recurrente_id: int | None
-    valor_base: Monto = Decimal(0)
+    type: str
+    date: dt.date
+    account_id: int
+    amount: Amount
+    category_id: int | None
+    destination_account_id: int | None
+    destination_amount: Amount | None
+    note: str
+    recurring_id: int | None
+    base_value: Amount = Decimal(0)
 
 
-class MovimientosPage(BaseModel):
-    items: list[MovimientoOut]
+class TransactionsPage(BaseModel):
+    items: list[TransactionOut]
     total: int
-    total_ingresos_base: Monto
-    total_gastos_base: Monto
+    total_income_base: Amount
+    total_expenses_base: Amount
 
 
-# ---------- Presupuestos ----------
-class PresupuestoIn(BaseModel):
-    categoria_id: int
-    monto_mensual: MontoPositivo
+# ---------- Budgets ----------
+class BudgetIn(BaseModel):
+    category_id: int
+    monthly_amount: PositiveAmount
 
 
-class PresupuestoOut(ORM):
+class BudgetOut(ORM):
     id: int
-    categoria_id: int
-    monto_mensual: Monto
+    category_id: int
+    monthly_amount: Amount
 
 
-class PresupuestoEstado(BaseModel):
+class BudgetStatus(BaseModel):
     id: int
-    categoria_id: int
-    categoria: str
+    category_id: int
+    category: str
     color: str
-    limite: Monto
-    gastado: Monto
-    proyectado: Monto
-    porcentaje: float
-    estado: Literal["ok", "cerca", "excedido", "en_camino_a_exceder"]
+    limit: Amount
+    spent: Amount
+    projected: Amount
+    percentage: float
+    status: Literal["ok", "near_limit", "exceeded", "on_track_to_exceed"]
 
 
-# ---------- Recurrentes ----------
-class RecurrenteIn(BaseModel):
-    nombre: Annotated[str, Field(min_length=1, max_length=80)]
-    tipo: TipoCategoria
-    cuenta_id: int
-    categoria_id: int
-    monto: MontoPositivo
-    frecuencia: Frecuencia = "mensual"
-    proxima_fecha: date
-    activo: bool = True
-    nota: str = ""
+# ---------- Recurring ----------
+class RecurringIn(BaseModel):
+    name: Annotated[str, Field(min_length=1, max_length=80)]
+    type: CategoryType
+    account_id: int
+    category_id: int
+    amount: PositiveAmount
+    frequency: Frequency = "monthly"
+    next_date: dt.date
+    active: bool = True
+    note: str = ""
 
 
-class RecurrenteOut(ORM):
+class RecurringOut(ORM):
     id: int
-    nombre: str
-    tipo: str
-    cuenta_id: int
-    categoria_id: int
-    monto: Monto
-    frecuencia: str
-    proxima_fecha: date
-    activo: bool
-    nota: str
-    monto_mensual_base: Monto = Decimal(0)
+    name: str
+    type: str
+    account_id: int
+    category_id: int
+    amount: Amount
+    frequency: str
+    next_date: dt.date
+    active: bool
+    note: str
+    base_monthly_amount: Amount = Decimal(0)
 
 
-class RegistrarRecurrenteIn(BaseModel):
-    monto: MontoPositivo | None = None
-    fecha: date | None = None
+class RecordRecurringIn(BaseModel):
+    amount: PositiveAmount | None = None
+    date: dt.date | None = None

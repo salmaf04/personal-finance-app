@@ -1,4 +1,4 @@
-from datetime import date
+import datetime as dt
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -6,107 +6,107 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import Categoria, Cuenta, Moneda, Movimiento
-from ..schemas import AjusteSaldoIn, CuentaIn, CuentaOut, MovimientoOut
-from ..services.converter import Conversor
-from ..services.finance import saldos
+from ..models import Account, Category, Currency, Transaction
+from ..schemas import AccountIn, AccountOut, BalanceAdjustmentIn, TransactionOut
+from ..services.converter import Converter
+from ..services.finance import balances
 
-router = APIRouter(prefix="/cuentas", tags=["cuentas"])
+router = APIRouter(prefix="/accounts", tags=["accounts"])
 
 
-def _out(c: Cuenta, sal: dict[int, Decimal], conv: Conversor, n: int) -> CuentaOut:
-    s = sal.get(c.id, c.saldo_inicial)
-    out = CuentaOut.model_validate(c)
-    out.saldo = s
-    out.saldo_base = conv.a_base(s, c.moneda_codigo)
-    out.num_movimientos = n
+def _out(c: Account, bal: dict[int, Decimal], conv: Converter, n: int) -> AccountOut:
+    s = bal.get(c.id, c.initial_balance)
+    out = AccountOut.model_validate(c)
+    out.balance = s
+    out.base_balance = conv.to_base(s, c.currency_code)
+    out.transaction_count = n
     return out
 
 
-def _conteos(db: Session) -> dict[int, int]:
+def _counts(db: Session) -> dict[int, int]:
     res: dict[int, int] = {}
-    for col in (Movimiento.cuenta_id, Movimiento.cuenta_destino_id):
+    for col in (Transaction.account_id, Transaction.destination_account_id):
         for cid, n in db.execute(select(col, func.count()).where(col.is_not(None)).group_by(col)):
             res[cid] = res.get(cid, 0) + n
     return res
 
 
-def _get(db: Session, cuenta_id: int) -> Cuenta:
-    c = db.get(Cuenta, cuenta_id)
+def _get(db: Session, account_id: int) -> Account:
+    c = db.get(Account, account_id)
     if not c:
-        raise HTTPException(404, "Cuenta no encontrada")
+        raise HTTPException(404, "Account not found")
     return c
 
 
-@router.get("", response_model=list[CuentaOut])
-def listar(incluir_archivadas: bool = True, db: Session = Depends(get_db)):
-    q = select(Cuenta).order_by(Cuenta.archivada, Cuenta.orden, Cuenta.id)
-    if not incluir_archivadas:
-        q = q.where(Cuenta.archivada.is_(False))
-    sal, conv, cnt = saldos(db), Conversor(db), _conteos(db)
-    return [_out(c, sal, conv, cnt.get(c.id, 0)) for c in db.scalars(q)]
+@router.get("", response_model=list[AccountOut])
+def list_all(include_archived: bool = True, db: Session = Depends(get_db)):
+    q = select(Account).order_by(Account.archived, Account.sort_order, Account.id)
+    if not include_archived:
+        q = q.where(Account.archived.is_(False))
+    bal, conv, cnt = balances(db), Converter(db), _counts(db)
+    return [_out(c, bal, conv, cnt.get(c.id, 0)) for c in db.scalars(q)]
 
 
-@router.post("", response_model=CuentaOut, status_code=201)
-def crear(data: CuentaIn, db: Session = Depends(get_db)):
-    if not db.get(Moneda, data.moneda_codigo):
-        raise HTTPException(422, "Moneda desconocida")
-    c = Cuenta(**data.model_dump())
+@router.post("", response_model=AccountOut, status_code=201)
+def create(data: AccountIn, db: Session = Depends(get_db)):
+    if not db.get(Currency, data.currency_code):
+        raise HTTPException(422, "Unknown currency")
+    c = Account(**data.model_dump())
     db.add(c)
     db.commit()
     db.refresh(c)
-    return _out(c, saldos(db), Conversor(db), 0)
+    return _out(c, balances(db), Converter(db), 0)
 
 
-@router.put("/{cuenta_id}", response_model=CuentaOut)
-def editar(cuenta_id: int, data: CuentaIn, db: Session = Depends(get_db)):
-    c = _get(db, cuenta_id)
-    if data.moneda_codigo != c.moneda_codigo:
-        if _conteos(db).get(c.id):
-            raise HTTPException(409, "No se puede cambiar la moneda de una cuenta con movimientos")
-        if not db.get(Moneda, data.moneda_codigo):
-            raise HTTPException(422, "Moneda desconocida")
+@router.put("/{account_id}", response_model=AccountOut)
+def edit(account_id: int, data: AccountIn, db: Session = Depends(get_db)):
+    c = _get(db, account_id)
+    if data.currency_code != c.currency_code:
+        if _counts(db).get(c.id):
+            raise HTTPException(409, "Cannot change the currency of an account that has transactions")
+        if not db.get(Currency, data.currency_code):
+            raise HTTPException(422, "Unknown currency")
     for k, v in data.model_dump().items():
         setattr(c, k, v)
     db.commit()
-    return _out(c, saldos(db), Conversor(db), _conteos(db).get(c.id, 0))
+    return _out(c, balances(db), Converter(db), _counts(db).get(c.id, 0))
 
 
-@router.delete("/{cuenta_id}", status_code=204)
-def borrar(cuenta_id: int, db: Session = Depends(get_db)):
-    """Borra la cuenta y todos sus movimientos (incluidas transferencias)."""
-    c = _get(db, cuenta_id)
+@router.delete("/{account_id}", status_code=204)
+def remove(account_id: int, db: Session = Depends(get_db)):
+    """Deletes the account and all its transactions (including transfers)."""
+    c = _get(db, account_id)
     for m in db.scalars(
-        select(Movimiento).where(or_(Movimiento.cuenta_id == c.id, Movimiento.cuenta_destino_id == c.id))
+        select(Transaction).where(or_(Transaction.account_id == c.id, Transaction.destination_account_id == c.id))
     ):
         db.delete(m)
     db.delete(c)
     db.commit()
 
 
-@router.post("/{cuenta_id}/ajustar", response_model=MovimientoOut | None)
-def ajustar_saldo(cuenta_id: int, data: AjusteSaldoIn, db: Session = Depends(get_db)):
-    """Crea un movimiento de ajuste para que el saldo coincida con el real."""
-    c = _get(db, cuenta_id)
-    actual = saldos(db).get(c.id, c.saldo_inicial)
-    diff = (data.saldo_real - actual).quantize(Decimal("0.0001"))
+@router.post("/{account_id}/adjust", response_model=TransactionOut | None)
+def adjust_balance(account_id: int, data: BalanceAdjustmentIn, db: Session = Depends(get_db)):
+    """Creates an adjustment transaction so the balance matches the real one."""
+    c = _get(db, account_id)
+    current = balances(db).get(c.id, c.initial_balance)
+    diff = (data.actual_balance - current).quantize(Decimal("0.0001"))
     if diff == 0:
         return None
-    tipo = "ingreso" if diff > 0 else "gasto"
-    cat = db.scalar(select(Categoria).where(Categoria.nombre == "Ajuste de saldo", Categoria.tipo == tipo))
+    type = "income" if diff > 0 else "expense"
+    cat = db.scalar(select(Category).where(Category.name == "Balance adjustment", Category.type == type))
     if not cat:
-        cat = Categoria(nombre="Ajuste de saldo", tipo=tipo, color="#9e9e9e", icono="⚖️", excluir_de_analisis=True)
+        cat = Category(name="Balance adjustment", type=type, color="#9e9e9e", icon="⚖️", exclude_from_analysis=True)
         db.add(cat)
         db.flush()
-    m = Movimiento(
-        tipo=tipo,
-        fecha=data.fecha or date.today(),
-        cuenta_id=c.id,
-        monto=abs(diff),
-        categoria_id=cat.id,
-        nota="Ajuste de saldo",
+    m = Transaction(
+        type=type,
+        date=data.date or dt.date.today(),
+        account_id=c.id,
+        amount=abs(diff),
+        category_id=cat.id,
+        note="Balance adjustment",
     )
     db.add(m)
     db.commit()
     db.refresh(m)
-    return MovimientoOut.model_validate(m)
+    return TransactionOut.model_validate(m)

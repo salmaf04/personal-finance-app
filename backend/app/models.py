@@ -1,4 +1,4 @@
-from datetime import date, datetime
+import datetime as dt
 from decimal import Decimal
 
 from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, UniqueConstraint, func
@@ -8,101 +8,101 @@ from .db import Base, ExactDecimal, Money
 
 
 class Config(Base):
-    """Configuración clave/valor (p. ej. la moneda principal)."""
+    """Key/value settings (e.g. the base currency)."""
 
     __tablename__ = "config"
-    clave: Mapped[str] = mapped_column(String(50), primary_key=True)
-    valor: Mapped[str] = mapped_column(String(200))
+    key: Mapped[str] = mapped_column(String(50), primary_key=True)
+    value: Mapped[str] = mapped_column(String(200))
 
 
-class Moneda(Base):
-    __tablename__ = "monedas"
-    codigo: Mapped[str] = mapped_column(String(10), primary_key=True)
-    nombre: Mapped[str] = mapped_column(String(60), default="")
-    simbolo: Mapped[str] = mapped_column(String(8), default="")
+class Currency(Base):
+    __tablename__ = "currencies"
+    code: Mapped[str] = mapped_column(String(10), primary_key=True)
+    name: Mapped[str] = mapped_column(String(60), default="")
+    symbol: Mapped[str] = mapped_column(String(8), default="")
 
-    tasas: Mapped[list["TasaCambio"]] = relationship(
-        back_populates="moneda", cascade="all, delete-orphan", order_by="TasaCambio.fecha"
+    rates: Mapped[list["ExchangeRate"]] = relationship(
+        back_populates="currency", cascade="all, delete-orphan", order_by="ExchangeRate.date"
     )
 
 
-class TasaCambio(Base):
-    """Historial de tasas: `tasa` = unidades de la moneda por 1 unidad de la moneda principal."""
+class ExchangeRate(Base):
+    """Rate history: `rate` = units of the currency per 1 unit of the base currency."""
 
-    __tablename__ = "tasas_cambio"
-    __table_args__ = (UniqueConstraint("moneda_codigo", "fecha"),)
+    __tablename__ = "exchange_rates"
+    __table_args__ = (UniqueConstraint("currency_code", "date"),)
     id: Mapped[int] = mapped_column(primary_key=True)
-    moneda_codigo: Mapped[str] = mapped_column(ForeignKey("monedas.codigo", ondelete="CASCADE"), index=True)
-    fecha: Mapped[date] = mapped_column(Date, index=True)
-    tasa: Mapped[Decimal] = mapped_column(ExactDecimal)
+    currency_code: Mapped[str] = mapped_column(ForeignKey("currencies.code", ondelete="CASCADE"), index=True)
+    date: Mapped[dt.date] = mapped_column(Date, index=True)
+    rate: Mapped[Decimal] = mapped_column(ExactDecimal)
 
-    moneda: Mapped[Moneda] = relationship(back_populates="tasas")
+    currency: Mapped[Currency] = relationship(back_populates="rates")
 
 
-class Cuenta(Base):
-    __tablename__ = "cuentas"
+class Account(Base):
+    __tablename__ = "accounts"
     id: Mapped[int] = mapped_column(primary_key=True)
-    nombre: Mapped[str] = mapped_column(String(80))
-    tipo: Mapped[str] = mapped_column(String(20), default="efectivo")  # efectivo|banco|tarjeta|ahorro|inversion|otro
-    moneda_codigo: Mapped[str] = mapped_column(ForeignKey("monedas.codigo"))
-    saldo_inicial: Mapped[Decimal] = mapped_column(Money, default=Decimal(0))
+    name: Mapped[str] = mapped_column(String(80))
+    type: Mapped[str] = mapped_column(String(20), default="cash")  # cash|bank|card|savings|investment|other
+    currency_code: Mapped[str] = mapped_column(ForeignKey("currencies.code"))
+    initial_balance: Mapped[Decimal] = mapped_column(Money, default=Decimal(0))
     color: Mapped[str] = mapped_column(String(9), default="#3d6df2")
-    incluir_en_total: Mapped[bool] = mapped_column(Boolean, default=True)
-    archivada: Mapped[bool] = mapped_column(Boolean, default=False)
-    orden: Mapped[int] = mapped_column(Integer, default=0)
-    creada_en: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    include_in_total: Mapped[bool] = mapped_column(Boolean, default=True)
+    archived: Mapped[bool] = mapped_column(Boolean, default=False)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime, server_default=func.now())
 
 
-class Categoria(Base):
-    __tablename__ = "categorias"
+class Category(Base):
+    __tablename__ = "categories"
     id: Mapped[int] = mapped_column(primary_key=True)
-    nombre: Mapped[str] = mapped_column(String(60))
-    tipo: Mapped[str] = mapped_column(String(10))  # gasto|ingreso
+    name: Mapped[str] = mapped_column(String(60))
+    type: Mapped[str] = mapped_column(String(10))  # expense|income
     color: Mapped[str] = mapped_column(String(9), default="#888888")
-    icono: Mapped[str] = mapped_column(String(8), default="")
-    excluir_de_analisis: Mapped[bool] = mapped_column(Boolean, default=False)
-    archivada: Mapped[bool] = mapped_column(Boolean, default=False)
+    icon: Mapped[str] = mapped_column(String(8), default="")
+    exclude_from_analysis: Mapped[bool] = mapped_column(Boolean, default=False)
+    archived: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
-class Movimiento(Base):
-    __tablename__ = "movimientos"
+class Transaction(Base):
+    __tablename__ = "transactions"
     id: Mapped[int] = mapped_column(primary_key=True)
-    tipo: Mapped[str] = mapped_column(String(15), index=True)  # gasto|ingreso|transferencia
-    fecha: Mapped[date] = mapped_column(Date, index=True)
-    cuenta_id: Mapped[int] = mapped_column(ForeignKey("cuentas.id", ondelete="CASCADE"), index=True)
-    monto: Mapped[Decimal] = mapped_column(Money)
-    categoria_id: Mapped[int | None] = mapped_column(ForeignKey("categorias.id"), nullable=True, index=True)
-    cuenta_destino_id: Mapped[int | None] = mapped_column(
-        ForeignKey("cuentas.id", ondelete="CASCADE"), nullable=True, index=True
+    type: Mapped[str] = mapped_column(String(15), index=True)  # expense|income|transfer
+    date: Mapped[dt.date] = mapped_column(Date, index=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), index=True)
+    amount: Mapped[Decimal] = mapped_column(Money)
+    category_id: Mapped[int | None] = mapped_column(ForeignKey("categories.id"), nullable=True, index=True)
+    destination_account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts.id", ondelete="CASCADE"), nullable=True, index=True
     )
-    monto_destino: Mapped[Decimal | None] = mapped_column(Money, nullable=True)
-    nota: Mapped[str] = mapped_column(String(300), default="")
-    recurrente_id: Mapped[int | None] = mapped_column(
-        ForeignKey("recurrentes.id", ondelete="SET NULL"), nullable=True
+    destination_amount: Mapped[Decimal | None] = mapped_column(Money, nullable=True)
+    note: Mapped[str] = mapped_column(String(300), default="")
+    recurring_id: Mapped[int | None] = mapped_column(
+        ForeignKey("recurring.id", ondelete="SET NULL"), nullable=True
     )
-    creado_en: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime, server_default=func.now())
 
 
-class Presupuesto(Base):
-    """Límite mensual de gasto por categoría, expresado en la moneda principal."""
+class Budget(Base):
+    """Monthly spending limit per category, expressed in the base currency."""
 
-    __tablename__ = "presupuestos"
+    __tablename__ = "budgets"
     id: Mapped[int] = mapped_column(primary_key=True)
-    categoria_id: Mapped[int] = mapped_column(ForeignKey("categorias.id", ondelete="CASCADE"), unique=True)
-    monto_mensual: Mapped[Decimal] = mapped_column(Money)
+    category_id: Mapped[int] = mapped_column(ForeignKey("categories.id", ondelete="CASCADE"), unique=True)
+    monthly_amount: Mapped[Decimal] = mapped_column(Money)
 
 
-class Recurrente(Base):
-    """Gasto o ingreso que se repite (alquiler, salario, internet...)."""
+class Recurring(Base):
+    """Recurring expense or income (rent, salary, internet...)."""
 
-    __tablename__ = "recurrentes"
+    __tablename__ = "recurring"
     id: Mapped[int] = mapped_column(primary_key=True)
-    nombre: Mapped[str] = mapped_column(String(80))
-    tipo: Mapped[str] = mapped_column(String(10))  # gasto|ingreso
-    cuenta_id: Mapped[int] = mapped_column(ForeignKey("cuentas.id", ondelete="CASCADE"))
-    categoria_id: Mapped[int] = mapped_column(ForeignKey("categorias.id"))
-    monto: Mapped[Decimal] = mapped_column(Money)
-    frecuencia: Mapped[str] = mapped_column(String(12))  # semanal|quincenal|mensual|anual
-    proxima_fecha: Mapped[date] = mapped_column(Date)
-    activo: Mapped[bool] = mapped_column(Boolean, default=True)
-    nota: Mapped[str] = mapped_column(String(300), default="")
+    name: Mapped[str] = mapped_column(String(80))
+    type: Mapped[str] = mapped_column(String(10))  # expense|income
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"))
+    category_id: Mapped[int] = mapped_column(ForeignKey("categories.id"))
+    amount: Mapped[Decimal] = mapped_column(Money)
+    frequency: Mapped[str] = mapped_column(String(12))  # weekly|biweekly|monthly|yearly
+    next_date: Mapped[dt.date] = mapped_column(Date)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    note: Mapped[str] = mapped_column(String(300), default="")

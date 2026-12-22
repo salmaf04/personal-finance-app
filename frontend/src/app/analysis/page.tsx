@@ -1,36 +1,36 @@
 "use client";
 
 import { useState } from "react";
-import { RitmoChart, TendenciaChart } from "@/components/charts";
+import { PaceChart, TrendChart } from "@/components/charts";
 import { Button, Card, Delta, Dot, Empty, Input, Loading, Money, PageHeader, Progress, Stat } from "@/components/ui";
-import { useAnalisisMes, useConfig, useTendencia } from "@/lib/api";
-import { dinero, mesActual, nombreMes, sumarMes, variacion } from "@/lib/format";
+import { useMonthAnalysis, useConfig, useTrend } from "@/lib/api";
+import { formatMoney, currentMonth, monthName, addMonths, variation } from "@/lib/format";
 
-export default function AnalisisPage() {
-  const [mes, setMes] = useState(mesActual());
-  const { data: a } = useAnalisisMes(mes);
-  const { data: tendencia } = useTendencia(12, mes);
+export default function AnalysisPage() {
+  const [month, setMonth] = useState(currentMonth());
+  const { data: a } = useMonthAnalysis(month);
+  const { data: trend } = useTrend(12, month);
   const { data: config } = useConfig();
-  const base = config?.moneda_base ?? "";
+  const base = config?.base_currency ?? "";
 
-  const [y, m] = mes.split("-").map(Number);
-  const diasMes = new Date(y, m, 0).getDate();
-  const esActual = mes === mesActual();
-  const dias = a?.diario.length || diasMes;
-  const promTendencia = tendencia
+  const [y, m] = month.split("-").map(Number);
+  const daysInMonth = new Date(y, m, 0).getDate();
+  const isCurrent = month === currentMonth();
+  const days = a?.daily.length || daysInMonth;
+  const avgTrend = trend
     ? (() => {
-        const previos = tendencia.slice(0, -1).filter((t) => t.gastos > 0).slice(-3);
-        return previos.length ? previos.reduce((s, t) => s + t.gastos, 0) / previos.length : null;
+        const previous = trend.slice(0, -1).filter((t) => t.expenses > 0).slice(-3);
+        return previous.length ? previous.reduce((s, t) => s + t.expenses, 0) / previous.length : null;
       })()
     : null;
-  const maxCat = a?.categorias[0]?.total ?? 1;
+  const maxCat = a?.categories[0]?.total ?? 1;
 
   return (
     <>
-      <PageHeader title="Análisis">
-        <Button variant="ghost" onClick={() => setMes(sumarMes(mes, -1))}>‹</Button>
-        <Input type="month" value={mes} onChange={(e) => e.target.value && setMes(e.target.value)} className="w-44" />
-        <Button variant="ghost" onClick={() => setMes(sumarMes(mes, 1))}>›</Button>
+      <PageHeader title="Analysis">
+        <Button variant="ghost" onClick={() => setMonth(addMonths(month, -1))}>‹</Button>
+        <Input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="w-44" />
+        <Button variant="ghost" onClick={() => setMonth(addMonths(month, 1))}>›</Button>
       </PageHeader>
 
       {!a ? (
@@ -39,80 +39,80 @@ export default function AnalisisPage() {
         <>
           <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Stat
-              label={`Gastos${esActual ? " hasta hoy" : ""}`}
-              value={dinero(a.gastos, base)}
+              label={`Expenses${isCurrent ? " so far" : ""}`}
+              value={formatMoney(a.expenses, base)}
               tone="neg"
-              sub={<><Delta pct={variacion(a.gastos, a.gastos_mes_anterior)} /> vs {nombreMes(sumarMes(mes, -1))}</>}
+              sub={<><Delta pct={variation(a.expenses, a.previous_month_expenses)} /> vs {monthName(addMonths(month, -1))}</>}
             />
             <Stat
-              label="Ingresos"
-              value={dinero(a.ingresos, base)}
+              label="Income"
+              value={formatMoney(a.income, base)}
               tone="pos"
-              sub={<><Delta pct={variacion(a.ingresos, a.ingresos_mes_anterior)} subirEsMalo={false} /> vs {nombreMes(sumarMes(mes, -1))}</>}
+              sub={<><Delta pct={variation(a.income, a.previous_month_income)} upIsBad={false} /> vs {monthName(addMonths(month, -1))}</>}
             />
-            <Stat label="Gasto medio por día" value={dinero(a.gastos / dias, base)} sub={`${dias} de ${diasMes} días`} />
+            <Stat label="Average spending per day" value={formatMoney(a.expenses / days, base)} sub={`${days} of ${daysInMonth} days`} />
             <Stat
-              label="Tasa de ahorro"
-              value={a.tasa_ahorro === null ? "—" : `${a.tasa_ahorro.toFixed(0)}%`}
-              tone={a.ahorro >= 0 ? "pos" : "neg"}
-              sub={`Ahorro: ${dinero(a.ahorro, base)}`}
+              label="Savings rate"
+              value={a.savings_rate === null ? "—" : `${a.savings_rate.toFixed(0)}%`}
+              tone={a.savings >= 0 ? "pos" : "neg"}
+              sub={`Savings: ${formatMoney(a.savings, base)}`}
             />
           </div>
 
           <div className="grid gap-5 lg:grid-cols-2">
-            <Card title={`¿En qué gasté en ${nombreMes(mes, true).toLowerCase()}?`}>
-              {a.categorias.length ? (
+            <Card title={`What did I spend in ${monthName(month, true)}?`}>
+              {a.categories.length ? (
                 <div className="space-y-3.5">
-                  {a.categorias.map((c) => (
-                    <div key={c.categoria_id}>
+                  {a.categories.map((c) => (
+                    <div key={c.category_id}>
                       <div className="mb-1 flex items-center gap-2 text-sm">
                         <Dot color={c.color} />
-                        <span className="flex-1 truncate">{c.icono} {c.nombre} <span className="text-muted">{c.porcentaje.toFixed(0)}%</span></span>
-                        <Money value={c.total} moneda={base} className="font-semibold" />
+                        <span className="flex-1 truncate">{c.icon} {c.name} <span className="text-muted">{c.percentage.toFixed(0)}%</span></span>
+                        <Money value={c.total} currency={base} className="font-semibold" />
                       </div>
                       <Progress pct={(c.total / maxCat) * 100} color={c.color} />
                       <div className="mt-1 flex gap-4 text-xs text-muted">
-                        <span>Mes anterior: {dinero(c.mes_anterior, base)} <Delta pct={variacion(c.total, c.mes_anterior)} /></span>
-                        {c.promedio_3m !== null && (
-                          <span>Promedio 3m: {dinero(c.promedio_3m, base)} <Delta pct={variacion(c.total, c.promedio_3m)} /></span>
+                        <span>Previous month: {formatMoney(c.previous_month, base)} <Delta pct={variation(c.total, c.previous_month)} /></span>
+                        {c.avg_3m !== null && (
+                          <span>3m average: {formatMoney(c.avg_3m, base)} <Delta pct={variation(c.total, c.avg_3m)} /></span>
                         )}
                       </div>
                     </div>
                   ))}
                 </div>
               ) : (
-                <Empty>No hay gastos en este mes.</Empty>
+                <Empty>No expenses this month.</Empty>
               )}
             </Card>
 
-            <Card title="Ritmo de gasto acumulado">
-              <RitmoChart actual={a.diario} anterior={a.diario_mes_anterior} promedio={promTendencia} diasMes={diasMes} moneda={base} />
+            <Card title="Cumulative spending pace">
+              <PaceChart current={a.daily} previous={a.previous_month_daily} avg={avgTrend} daysInMonth={daysInMonth} currency={base} />
               <p className="mt-2 text-xs text-muted">
-                Compara cuánto llevas gastado cada día del mes con el mes anterior y con tu ritmo promedio. Si la línea roja
-                va por encima, estás gastando más rápido de lo habitual.
+                Compares how much you&apos;ve spent each day of the month with the previous month and with your average pace. If the red line
+                is above, you&apos;re spending faster than usual.
               </p>
             </Card>
 
-            <Card title="Últimos 12 meses" className="lg:col-span-2">
-              {tendencia ? <TendenciaChart data={tendencia} moneda={base} height={280} /> : <Loading />}
-              {tendencia && (
+            <Card title="Last 12 months" className="lg:col-span-2">
+              {trend ? <TrendChart data={trend} currency={base} height={280} /> : <Loading />}
+              {trend && (
                 <div className="mt-4 overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead className="text-left text-xs text-muted">
                       <tr>
-                        <th className="py-1 font-medium">Mes</th>
-                        <th className="py-1 text-right font-medium">Ingresos</th>
-                        <th className="py-1 text-right font-medium">Gastos</th>
-                        <th className="py-1 text-right font-medium">Ahorro</th>
+                        <th className="py-1 font-medium">Month</th>
+                        <th className="py-1 text-right font-medium">Income</th>
+                        <th className="py-1 text-right font-medium">Expenses</th>
+                        <th className="py-1 text-right font-medium">Savings</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {[...tendencia].reverse().filter((t) => t.ingresos || t.gastos).map((t) => (
-                        <tr key={t.mes} className="cursor-pointer border-t border-line hover:bg-surface-2" onClick={() => setMes(t.mes)}>
-                          <td className="py-1.5">{nombreMes(t.mes, true)}</td>
-                          <td className="num py-1.5 text-right text-pos">{dinero(t.ingresos)}</td>
-                          <td className="num py-1.5 text-right text-neg">{dinero(t.gastos)}</td>
-                          <td className={`num py-1.5 text-right font-medium ${t.ahorro < 0 ? "text-neg" : ""}`}>{dinero(t.ahorro)}</td>
+                      {[...trend].reverse().filter((t) => t.income || t.expenses).map((t) => (
+                        <tr key={t.month} className="cursor-pointer border-t border-line hover:bg-surface-2" onClick={() => setMonth(t.month)}>
+                          <td className="py-1.5">{monthName(t.month, true)}</td>
+                          <td className="num py-1.5 text-right text-pos">{formatMoney(t.income)}</td>
+                          <td className="num py-1.5 text-right text-neg">{formatMoney(t.expenses)}</td>
+                          <td className={`num py-1.5 text-right font-medium ${t.savings < 0 ? "text-neg" : ""}`}>{formatMoney(t.savings)}</td>
                         </tr>
                       ))}
                     </tbody>

@@ -1,80 +1,80 @@
 "use client";
 
-import type { Categoria, Cuenta, Movimiento } from "@/lib/types";
-import { dinero, fechaCorta } from "@/lib/format";
-import { useNuevoMovimiento } from "./TransactionProvider";
+import type { Category, Account, Transaction } from "@/lib/types";
+import { formatMoney, shortDate } from "@/lib/format";
+import { useNewTransaction } from "./TransactionProvider";
 import { Money } from "./ui";
 
 export function TransactionItem({
   m,
-  cuentas,
-  categorias,
+  accounts,
+  categories,
   base,
-  mostrarFecha = true,
+  showDate = true,
 }: {
-  m: Movimiento;
-  cuentas: Map<number, Cuenta>;
-  categorias: Map<number, Categoria>;
+  m: Transaction;
+  accounts: Map<number, Account>;
+  categories: Map<number, Category>;
   base: string;
-  mostrarFecha?: boolean;
+  showDate?: boolean;
 }) {
-  const abrir = useNuevoMovimiento();
-  const c = cuentas.get(m.cuenta_id);
-  const moneda = c?.moneda_codigo ?? "";
-  let icono: string, titulo: string, color: string, detalle: string;
+  const openForm = useNewTransaction();
+  const c = accounts.get(m.account_id);
+  const currency = c?.currency_code ?? "";
+  let icon: string, title: string, color: string, detail: string;
 
-  if (m.tipo === "transferencia") {
-    const d = cuentas.get(m.cuenta_destino_id ?? -1);
-    const cambio = d && c && d.moneda_codigo !== c.moneda_codigo;
-    icono = cambio ? "💱" : "⇄";
-    titulo = `${c?.nombre ?? "?"} → ${d?.nombre ?? "?"}`;
+  if (m.type === "transfer") {
+    const d = accounts.get(m.destination_account_id ?? -1);
+    const exchange = d && c && d.currency_code !== c.currency_code;
+    icon = exchange ? "💱" : "⇄";
+    title = `${c?.name ?? "?"} → ${d?.name ?? "?"}`;
     color = "var(--primary)";
-    detalle = cambio ? `Cambio · recibido ${dinero(m.monto_destino ?? 0, d!.moneda_codigo)}` : "Transferencia";
+    detail = exchange ? `Exchange · received ${formatMoney(m.destination_amount ?? 0, d!.currency_code)}` : "Transfer";
   } else {
-    const cat = categorias.get(m.categoria_id ?? -1);
-    icono = cat?.icono || "•";
-    titulo = m.nota || cat?.nombre || "Sin categoría";
+    const cat = categories.get(m.category_id ?? -1);
+    icon = cat?.icon || "•";
+    title = m.note || cat?.name || "No category";
     color = cat?.color ?? "#888";
-    detalle = `${m.nota ? `${cat?.nombre ?? ""} · ` : ""}${c?.nombre ?? "?"}`;
+    detail = `${m.note ? `${cat?.name ?? ""} · ` : ""}${c?.name ?? "?"}`;
   }
 
   return (
     <button
-      onClick={() => abrir(m)}
+      onClick={() => openForm(m)}
       className="flex w-full cursor-pointer items-center gap-3 rounded-lg px-2 py-2.5 text-left transition hover:bg-surface-2"
     >
       <span
         className="flex size-9 shrink-0 items-center justify-center rounded-full text-base"
         style={{ background: `color-mix(in srgb, ${color} 18%, transparent)` }}
       >
-        {icono}
+        {icon}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium">{titulo}</span>
+        <span className="block truncate text-sm font-medium">{title}</span>
         <span className="block truncate text-xs text-muted">
-          {detalle}
-          {mostrarFecha && ` · ${fechaCorta(m.fecha)}`}
-          {m.recurrente_id ? " · 🔁" : ""}
+          {detail}
+          {showDate && ` · ${shortDate(m.date)}`}
+          {m.recurring_id ? " · 🔁" : ""}
         </span>
       </span>
       <span className="text-right">
         <Money
-          value={m.monto}
-          moneda={moneda}
-          signed={m.tipo === "gasto" ? "neg" : m.tipo === "ingreso" ? "pos" : undefined}
+          value={m.amount}
+          currency={currency}
+          signed={m.type === "expense" ? "neg" : m.type === "income" ? "pos" : undefined}
           className="block text-sm font-semibold"
         />
-        {m.tipo !== "transferencia" && moneda !== base && (
-          <span className="num block text-xs text-muted">≈ {dinero(m.valor_base, base)}</span>
+        {m.type !== "transfer" && currency !== base && (
+          <span className="num block text-xs text-muted">≈ {formatMoney(m.base_value, base)}</span>
         )}
       </span>
     </button>
   );
 }
 
-export function useMapas(cuentas?: Cuenta[], categorias?: Categoria[]) {
+export function useMaps(accounts?: Account[], categories?: Category[]) {
   return {
-    cuentasMap: new Map((cuentas ?? []).map((c) => [c.id, c])),
-    categoriasMap: new Map((categorias ?? []).map((c) => [c.id, c])),
+    accountsMap: new Map((accounts ?? []).map((c) => [c.id, c])),
+    categoriesMap: new Map((categories ?? []).map((c) => [c.id, c])),
   };
 }

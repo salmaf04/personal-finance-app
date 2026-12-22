@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
-import { dinero } from "@/lib/format";
+import { formatMoney } from "@/lib/format";
 
 export function cx(...c: (string | false | null | undefined)[]) {
   return c.filter(Boolean).join(" ");
@@ -66,27 +66,27 @@ export function Button({ variant = "default", size = "md", className, ...props }
 
 const inputCls =
   "min-w-0 rounded-lg border border-line bg-surface px-3 py-2 text-sm text-fg outline-none focus:border-primary focus:ring-2 focus:ring-primary/20";
-// Ancho completo salvo que se indique un ancho explícito (w-28, w-44…).
-const ancho = (className?: string) => (/(^|\s)w-/.test(className ?? "") ? "" : "w-full");
+// Full width unless an explicit width is given (w-28, w-44…).
+const widthClass = (className?: string) => (/(^|\s)w-/.test(className ?? "") ? "" : "w-full");
 
 export function Input(props: React.InputHTMLAttributes<HTMLInputElement>) {
-  return <input {...props} className={cx(inputCls, ancho(props.className), props.className)} />;
+  return <input {...props} className={cx(inputCls, widthClass(props.className), props.className)} />;
 }
 export function Select(props: React.SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select {...props} className={cx(inputCls, ancho(props.className), props.className)} />;
+  return <select {...props} className={cx(inputCls, widthClass(props.className), props.className)} />;
 }
 
-/** Campo con etiqueta. Usa `grupo` cuando el contenido son varios botones (no un único input). */
-export function Field({ label, children, hint, className, grupo }: {
+/** Labeled field. Use `group` when the content is several buttons (not a single input). */
+export function Field({ label, children, hint, className, group }: {
   label: ReactNode;
   children: ReactNode;
   hint?: ReactNode;
   className?: string;
-  grupo?: boolean;
+  group?: boolean;
 }) {
-  const Tag = grupo ? "div" : "label";
+  const Tag = group ? "div" : "label";
   return (
-    <Tag className={cx("flex flex-col gap-1 text-sm", className)} role={grupo ? "group" : undefined}>
+    <Tag className={cx("flex flex-col gap-1 text-sm", className)} role={group ? "group" : undefined}>
       <span className="text-muted">{label}</span>
       {children}
       {hint && <span className="text-xs text-muted">{hint}</span>}
@@ -122,7 +122,7 @@ export function Modal({ open, onClose, title, children, wide }: {
         <div className="p-5">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-lg font-semibold">{title}</h2>
-            <button onClick={onClose} className="cursor-pointer rounded-md px-2 text-xl text-muted hover:text-fg" aria-label="Cerrar">
+            <button onClick={onClose} className="cursor-pointer rounded-md px-2 text-xl text-muted hover:text-fg" aria-label="Close">
               ×
             </button>
           </div>
@@ -149,28 +149,28 @@ export function Dot({ color }: { color: string }) {
   return <span className="inline-block size-2.5 shrink-0 rounded-full" style={{ background: color }} />;
 }
 
-export function Money({ value, moneda, signed, className }: {
+export function Money({ value, currency, signed, className }: {
   value: number;
-  moneda?: string;
+  currency?: string;
   signed?: "pos" | "neg";
   className?: string;
 }) {
   return (
     <span className={cx("num whitespace-nowrap", signed === "pos" && "text-pos", signed === "neg" && "text-neg", className)}>
       {signed === "neg" ? "−" : signed === "pos" ? "+" : ""}
-      {dinero(value, moneda)}
+      {formatMoney(value, currency)}
     </span>
   );
 }
 
-/** Variación porcentual con color: para gastos subir es malo; para ingresos, bueno. */
-export function Delta({ pct, subirEsMalo = true }: { pct: number | null; subirEsMalo?: boolean }) {
+/** Percentage change with color: for expenses, going up is bad; for income, good. */
+export function Delta({ pct, upIsBad = true }: { pct: number | null; upIsBad?: boolean }) {
   if (pct === null || !isFinite(pct)) return <span className="text-muted">—</span>;
-  const sube = pct > 0;
-  const malo = sube === subirEsMalo;
+  const rises = pct > 0;
+  const bad = rises === upIsBad;
   return (
-    <span className={cx("num font-medium", Math.abs(pct) < 1 ? "text-muted" : malo ? "text-neg" : "text-pos")}>
-      {sube ? "▲" : "▼"} {Math.abs(pct).toFixed(0)}%
+    <span className={cx("num font-medium", Math.abs(pct) < 1 ? "text-muted" : bad ? "text-neg" : "text-pos")}>
+      {rises ? "▲" : "▼"} {Math.abs(pct).toFixed(0)}%
     </span>
   );
 }
@@ -202,5 +202,5 @@ export function PageHeader({ title, children }: { title: string; children?: Reac
 }
 
 export function Loading() {
-  return <div className="py-10 text-center text-sm text-muted">Cargando…</div>;
+  return <div className="py-10 text-center text-sm text-muted">Loading…</div>;
 }

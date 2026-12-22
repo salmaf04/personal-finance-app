@@ -1,15 +1,15 @@
 import useSWR, { mutate as globalMutate } from "swr";
 import type {
-  AnalisisMes,
-  Categoria,
-  Cuenta,
-  Moneda,
-  MovimientosPage,
-  PresupuestoEstado,
-  Proyeccion,
-  Recurrente,
-  Resumen,
-  Tasa,
+  MonthAnalysis,
+  Category,
+  Account,
+  Currency,
+  TransactionsPage,
+  BudgetStatus,
+  Projection,
+  Recurring,
+  Summary,
+  Rate,
 } from "./types";
 
 export class ApiError extends Error {
@@ -18,7 +18,7 @@ export class ApiError extends Error {
   }
 }
 
-function mensajeError(body: unknown, status: number): string {
+function errorMessage(body: unknown, status: number): string {
   if (body && typeof body === "object" && "detail" in body) {
     const d = (body as { detail: unknown }).detail;
     if (typeof d === "string") return d;
@@ -37,36 +37,36 @@ export async function api<T = unknown>(path: string, init?: RequestInit & { json
   });
   if (res.status === 204) return undefined as T;
   const body = await res.json().catch(() => null);
-  if (!res.ok) throw new ApiError(res.status, mensajeError(body, res.status));
+  if (!res.ok) throw new ApiError(res.status, errorMessage(body, res.status));
   return body as T;
 }
 
 const fetcher = <T,>(path: string) => api<T>(path);
 
-/** Revalida todos los datos cacheados (tras crear/editar/borrar algo). */
-export function refrescarTodo() {
+/** Revalidates all cached data (after creating/editing/deleting something). */
+export function refreshAll() {
   return globalMutate(() => true);
 }
 
-export const useConfig = () => useSWR<{ moneda_base: string }>("/config", fetcher);
-export const useMonedas = () => useSWR<Moneda[]>("/monedas", fetcher);
-export const useTasas = (codigo: string | null) =>
-  useSWR<Tasa[]>(codigo ? `/monedas/${codigo}/tasas` : null, fetcher);
-export const useCuentas = () => useSWR<Cuenta[]>("/cuentas", fetcher);
-export const useCategorias = () => useSWR<Categoria[]>("/categorias", fetcher);
-export const useResumen = () => useSWR<Resumen>("/analisis/resumen", fetcher);
-export const useAnalisisMes = (mes: string) => useSWR<AnalisisMes>(`/analisis/mes?mes=${mes}`, fetcher);
-export const useTendencia = (meses: number, hasta?: string) =>
-  useSWR<Resumen["tendencia"]>(`/analisis/tendencia?meses=${meses}${hasta ? `&hasta=${hasta}` : ""}`, fetcher);
-export const useProyeccion = () => useSWR<Proyeccion>("/analisis/proyeccion", fetcher);
-export const usePresupuestos = (mes?: string) =>
-  useSWR<PresupuestoEstado[]>(`/presupuestos/estado${mes ? `?mes=${mes}` : ""}`, fetcher);
-export const useRecurrentes = () => useSWR<Recurrente[]>("/recurrentes", fetcher);
-export const usePendientes = () => useSWR<Recurrente[]>("/recurrentes/pendientes", fetcher);
+export const useConfig = () => useSWR<{ base_currency: string }>("/config", fetcher);
+export const useCurrencies = () => useSWR<Currency[]>("/currencies", fetcher);
+export const useRates = (code: string | null) =>
+  useSWR<Rate[]>(code ? `/currencies/${code}/rates` : null, fetcher);
+export const useAccounts = () => useSWR<Account[]>("/accounts", fetcher);
+export const useCategories = () => useSWR<Category[]>("/categories", fetcher);
+export const useSummary = () => useSWR<Summary>("/analysis/summary", fetcher);
+export const useMonthAnalysis = (month: string) => useSWR<MonthAnalysis>(`/analysis/month?month=${month}`, fetcher);
+export const useTrend = (months: number, until?: string) =>
+  useSWR<Summary["trend"]>(`/analysis/trend?months=${months}${until ? `&until=${until}` : ""}`, fetcher);
+export const useProjection = () => useSWR<Projection>("/analysis/projection", fetcher);
+export const useBudgets = (month?: string) =>
+  useSWR<BudgetStatus[]>(`/budgets/status${month ? `?month=${month}` : ""}`, fetcher);
+export const useRecurring = () => useSWR<Recurring[]>("/recurring", fetcher);
+export const usePending = () => useSWR<Recurring[]>("/recurring/pending", fetcher);
 
-export function useMovimientos(params: Record<string, string | number | undefined>) {
+export function useTransactions(params: Record<string, string | number | undefined>) {
   const qs = new URLSearchParams(
     Object.entries(params).filter(([, v]) => v !== undefined && v !== "") as [string, string][],
   ).toString();
-  return useSWR<MovimientosPage>(`/movimientos?${qs}`, fetcher, { keepPreviousData: true });
+  return useSWR<TransactionsPage>(`/transactions?${qs}`, fetcher, { keepPreviousData: true });
 }

@@ -4,3 +4,4 @@ backend/*.db
 backend/*.db-*
 __pycache__/
 .pytest_cache/
+backend/*.bak

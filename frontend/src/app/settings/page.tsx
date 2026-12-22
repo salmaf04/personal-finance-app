@@ -2,111 +2,111 @@
 
 import { useRef, useState } from "react";
 import { Badge, Button, Card, Dot, ErrorMsg, Field, Input, Loading, Modal, PageHeader, Select } from "@/components/ui";
-import { api, refrescarTodo, useCategorias, useConfig, useMonedas, useTasas } from "@/lib/api";
-import { fechaCorta, hoyISO } from "@/lib/format";
-import type { Categoria, CategoriaIn, Moneda } from "@/lib/types";
+import { api, refreshAll, useCategories, useConfig, useCurrencies, useRates } from "@/lib/api";
+import { shortDate, todayISO } from "@/lib/format";
+import type { Category, CategoryIn, Currency } from "@/lib/types";
 
-export default function AjustesPage() {
+export default function SettingsPage() {
   return (
     <>
-      <PageHeader title="Ajustes" />
+      <PageHeader title="Settings" />
       <div className="grid gap-5 lg:grid-cols-2">
-        <MonedasCard />
-        <CategoriasCard />
-        <DatosCard />
+        <CurrenciesCard />
+        <CategoriesCard />
+        <DataCard />
       </div>
     </>
   );
 }
 
-/* ------------------------------------------------------------------ Monedas */
+/* ------------------------------------------------------------------ Currencies */
 
-function MonedasCard() {
-  const { data: monedas } = useMonedas();
+function CurrenciesCard() {
+  const { data: currencies } = useCurrencies();
   const { data: config } = useConfig();
-  const [historial, setHistorial] = useState<Moneda | null>(null);
-  const [nueva, setNueva] = useState(false);
+  const [history, setHistory] = useState<Currency | null>(null);
+  const [showNew, setShowNew] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  if (!monedas || !config) return <Card title="Monedas y tasas"><Loading /></Card>;
-  const base = config.moneda_base;
+  if (!currencies || !config) return <Card title="Currencies and rates"><Loading /></Card>;
+  const base = config.base_currency;
 
-  async function cambiarBase(codigo: string) {
-    if (!confirm(`¿Usar ${codigo} como moneda principal? Todas las tasas se recalcularán respecto a ${codigo}.`)) return;
+  async function changeBase(code: string) {
+    if (!confirm(`Use ${code} as the base currency? All rates will be recalculated relative to ${code}.`)) return;
     try {
-      await api("/config", { method: "PUT", json: { moneda_base: codigo } });
-      await refrescarTodo();
+      await api("/config", { method: "PUT", json: { base_currency: code } });
+      await refreshAll();
     } catch (e) {
       setError(e);
     }
   }
 
-  async function borrar(codigo: string) {
-    if (!confirm(`¿Borrar la moneda ${codigo}?`)) return;
+  async function remove(code: string) {
+    if (!confirm(`Delete currency ${code}?`)) return;
     try {
-      await api(`/monedas/${codigo}`, { method: "DELETE" });
-      await refrescarTodo();
+      await api(`/currencies/${code}`, { method: "DELETE" });
+      await refreshAll();
     } catch (e) {
       setError(e);
     }
   }
 
   return (
-    <Card title="Monedas y tasas de cambio" actions={<Button size="sm" onClick={() => setNueva(true)}>+ Moneda</Button>}>
-      <Field label="Moneda principal" hint="Todos los totales, análisis y proyecciones se expresan en esta moneda.">
-        <Select value={base} onChange={(e) => cambiarBase(e.target.value)}>
-          {monedas.map((m) => <option key={m.codigo} value={m.codigo}>{m.codigo} — {m.nombre}</option>)}
+    <Card title="Currencies and exchange rates" actions={<Button size="sm" onClick={() => setShowNew(true)}>+ Currency</Button>}>
+      <Field label="Base currency" hint="All totals, analysis and projections are expressed in this currency.">
+        <Select value={base} onChange={(e) => changeBase(e.target.value)}>
+          {currencies.map((m) => <option key={m.code} value={m.code}>{m.code} — {m.name}</option>)}
         </Select>
       </Field>
       <p className="mt-3 mb-2 text-xs text-muted">
-        La tasa indica cuántas unidades de cada moneda equivalen a <b>1 {base}</b>. Cuando cambie (por ejemplo, la tasa
-        informal), registra una nueva: los movimientos pasados conservan la tasa de su fecha.
+        The rate shows how many units of each currency equal <b>1 {base}</b>. When it changes (for example, the
+        informal rate), record a new one: past transactions keep the rate from their date.
       </p>
       <ErrorMsg error={error} />
       <div className="mt-2">
-        {monedas.map((m) => (
-          <TasaRow key={`${m.codigo}-${m.tasa_actual}`} m={m} base={base} onHistorial={() => setHistorial(m)} onBorrar={() => borrar(m.codigo)} />
+        {currencies.map((m) => (
+          <RateRow key={`${m.code}-${m.current_rate}`} m={m} base={base} onHistory={() => setHistory(m)} onRemove={() => remove(m.code)} />
         ))}
       </div>
-      <Modal open={!!historial} onClose={() => setHistorial(null)} title={`Historial de tasas · ${historial?.codigo}`}>
-        {historial && <HistorialTasas m={historial} base={base} />}
+      <Modal open={!!history} onClose={() => setHistory(null)} title={`Rate history · ${history?.code}`}>
+        {history && <RateHistory m={history} base={base} />}
       </Modal>
-      <Modal open={nueva} onClose={() => setNueva(false)} title="Nueva moneda">
-        {nueva && <NuevaMonedaForm base={base} onDone={() => setNueva(false)} />}
+      <Modal open={showNew} onClose={() => setShowNew(false)} title="New currency">
+        {showNew && <NewCurrencyForm base={base} onDone={() => setShowNew(false)} />}
       </Modal>
     </Card>
   );
 }
 
-function TasaRow({ m, base, onHistorial, onBorrar }: { m: Moneda; base: string; onHistorial: () => void; onBorrar: () => void }) {
-  const [valor, setValor] = useState(String(m.tasa_actual));
-  const [guardado, setGuardado] = useState(false);
-  const cambiado = Number(valor) !== m.tasa_actual && Number(valor) > 0;
+function RateRow({ m, base, onHistory, onRemove }: { m: Currency; base: string; onHistory: () => void; onRemove: () => void }) {
+  const [value, setValue] = useState(String(m.current_rate));
+  const [saved, setSaved] = useState(false);
+  const changed = Number(value) !== m.current_rate && Number(value) > 0;
 
-  async function guardar() {
-    await api(`/monedas/${m.codigo}/tasas`, { method: "POST", json: { fecha: hoyISO(), tasa: Number(valor) } });
-    await refrescarTodo();
-    setGuardado(true);
-    setTimeout(() => setGuardado(false), 1500);
+  async function save() {
+    await api(`/currencies/${m.code}/rates`, { method: "POST", json: { date: todayISO(), rate: Number(value) } });
+    await refreshAll();
+    setSaved(true);
+    setTimeout(() => setSaved(false), 1500);
   }
 
   return (
     <div className="flex flex-wrap items-center gap-2 border-b border-line py-2.5 last:border-0">
       <div className="w-28">
-        <div className="font-semibold">{m.codigo} {m.es_base && <Badge>principal</Badge>}</div>
-        <div className="truncate text-xs text-muted">{m.nombre}</div>
+        <div className="font-semibold">{m.code} {m.is_base && <Badge>base</Badge>}</div>
+        <div className="truncate text-xs text-muted">{m.name}</div>
       </div>
-      {m.es_base ? (
+      {m.is_base ? (
         <span className="flex-1 text-sm text-muted">1 {base} = 1 {base}</span>
       ) : (
         <>
           <span className="text-sm text-muted">1 {base} =</span>
-          <Input type="number" step="any" min="0" value={valor} onChange={(e) => setValor(e.target.value)} className="w-28" />
-          <span className="text-sm text-muted">{m.codigo}</span>
-          {cambiado && <Button size="sm" variant="primary" onClick={guardar}>Guardar</Button>}
-          {guardado && <span className="text-xs text-pos">✓ Guardado</span>}
+          <Input type="number" step="any" min="0" value={value} onChange={(e) => setValue(e.target.value)} className="w-28" />
+          <span className="text-sm text-muted">{m.code}</span>
+          {changed && <Button size="sm" variant="primary" onClick={save}>Save</Button>}
+          {saved && <span className="text-xs text-pos">✓ Saved</span>}
           <span className="ml-auto flex gap-1">
-            <Button size="sm" variant="ghost" onClick={onHistorial} title={m.fecha_tasa ? `Última: ${fechaCorta(m.fecha_tasa)}` : ""}>Historial</Button>
-            <Button size="sm" variant="ghost" onClick={onBorrar}>✕</Button>
+            <Button size="sm" variant="ghost" onClick={onHistory} title={m.rate_date ? `Last: ${shortDate(m.rate_date)}` : ""}>History</Button>
+            <Button size="sm" variant="ghost" onClick={onRemove}>✕</Button>
           </span>
         </>
       )}
@@ -114,26 +114,26 @@ function TasaRow({ m, base, onHistorial, onBorrar }: { m: Moneda; base: string; 
   );
 }
 
-function HistorialTasas({ m, base }: { m: Moneda; base: string }) {
-  const { data: tasas } = useTasas(m.codigo);
-  const [fecha, setFecha] = useState(hoyISO());
-  const [tasa, setTasa] = useState("");
+function RateHistory({ m, base }: { m: Currency; base: string }) {
+  const { data: rates } = useRates(m.code);
+  const [date, setDate] = useState(todayISO());
+  const [rate, setRate] = useState("");
   const [error, setError] = useState<unknown>(null);
 
-  async function agregar(e: React.FormEvent) {
+  async function add(e: React.FormEvent) {
     e.preventDefault();
     try {
-      await api(`/monedas/${m.codigo}/tasas`, { method: "POST", json: { fecha, tasa: Number(tasa) } });
-      setTasa("");
-      await refrescarTodo();
+      await api(`/currencies/${m.code}/rates`, { method: "POST", json: { date, rate: Number(rate) } });
+      setRate("");
+      await refreshAll();
     } catch (err) {
       setError(err);
     }
   }
-  async function borrar(id: number) {
+  async function remove(id: number) {
     try {
-      await api(`/tasas/${id}`, { method: "DELETE" });
-      await refrescarTodo();
+      await api(`/rates/${id}`, { method: "DELETE" });
+      await refreshAll();
     } catch (err) {
       setError(err);
     }
@@ -142,21 +142,21 @@ function HistorialTasas({ m, base }: { m: Moneda; base: string }) {
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm text-muted">
-        Cada movimiento se convierte con la tasa vigente en su fecha. Puedes añadir tasas de fechas pasadas para que el
-        historial sea exacto.
+        Each transaction is converted using the rate in effect on its date. You can add rates for past dates so the
+        history is exact.
       </p>
-      <form onSubmit={agregar} className="flex flex-wrap items-end gap-2">
-        <Field label="Fecha"><Input type="date" required value={fecha} onChange={(e) => setFecha(e.target.value)} /></Field>
-        <Field label={`1 ${base} = ? ${m.codigo}`}><Input type="number" step="any" min="0" required value={tasa} onChange={(e) => setTasa(e.target.value)} className="w-32" /></Field>
-        <Button type="submit" variant="primary">Añadir</Button>
+      <form onSubmit={add} className="flex flex-wrap items-end gap-2">
+        <Field label="Date"><Input type="date" required value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+        <Field label={`1 ${base} = ? ${m.code}`}><Input type="number" step="any" min="0" required value={rate} onChange={(e) => setRate(e.target.value)} className="w-32" /></Field>
+        <Button type="submit" variant="primary">Add</Button>
       </form>
       <ErrorMsg error={error} />
       <div className="max-h-72 overflow-y-auto">
-        {tasas?.map((t) => (
+        {rates?.map((t) => (
           <div key={t.id} className="flex items-center gap-3 border-b border-line py-1.5 text-sm last:border-0">
-            <span className="flex-1">{fechaCorta(t.fecha)}</span>
-            <span className="num font-medium">{t.tasa} {m.codigo}</span>
-            <Button size="sm" variant="ghost" onClick={() => borrar(t.id)}>✕</Button>
+            <span className="flex-1">{shortDate(t.date)}</span>
+            <span className="num font-medium">{t.rate} {m.code}</span>
+            <Button size="sm" variant="ghost" onClick={() => remove(t.id)}>✕</Button>
           </div>
         ))}
       </div>
@@ -164,17 +164,17 @@ function HistorialTasas({ m, base }: { m: Moneda; base: string }) {
   );
 }
 
-function NuevaMonedaForm({ base, onDone }: { base: string; onDone: () => void }) {
-  const [codigo, setCodigo] = useState("");
-  const [nombre, setNombre] = useState("");
-  const [tasa, setTasa] = useState("");
+function NewCurrencyForm({ base, onDone }: { base: string; onDone: () => void }) {
+  const [code, setCode] = useState("");
+  const [name, setName] = useState("");
+  const [rate, setRate] = useState("");
   const [error, setError] = useState<unknown>(null);
 
-  async function guardar(e: React.FormEvent) {
+  async function save(e: React.FormEvent) {
     e.preventDefault();
     try {
-      await api("/monedas", { method: "POST", json: { codigo, nombre, tasa: Number(tasa) } });
-      await refrescarTodo();
+      await api("/currencies", { method: "POST", json: { code, name, rate: Number(rate) } });
+      await refreshAll();
       onDone();
     } catch (err) {
       setError(err);
@@ -182,80 +182,80 @@ function NuevaMonedaForm({ base, onDone }: { base: string; onDone: () => void })
   }
 
   return (
-    <form onSubmit={guardar} className="flex flex-col gap-3">
+    <form onSubmit={save} className="flex flex-col gap-3">
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Código"><Input required maxLength={10} value={codigo} onChange={(e) => setCodigo(e.target.value.toUpperCase())} placeholder="MLC, MXN, BTC…" /></Field>
-        <Field label="Nombre"><Input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Moneda libremente convertible" /></Field>
+        <Field label="Code"><Input required maxLength={10} value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="MLC, MXN, BTC…" /></Field>
+        <Field label="Name"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Freely convertible currency" /></Field>
       </div>
-      <Field label={`Tasa: 1 ${base} = ? ${codigo || "…"}`}>
-        <Input type="number" step="any" min="0" required value={tasa} onChange={(e) => setTasa(e.target.value)} />
+      <Field label={`Rate: 1 ${base} = ? ${code || "…"}`}>
+        <Input type="number" step="any" min="0" required value={rate} onChange={(e) => setRate(e.target.value)} />
       </Field>
       <ErrorMsg error={error} />
       <div className="flex gap-2">
-        <Button type="submit" variant="primary">Crear</Button>
-        <Button type="button" onClick={onDone}>Cancelar</Button>
+        <Button type="submit" variant="primary">Create</Button>
+        <Button type="button" onClick={onDone}>Cancel</Button>
       </div>
     </form>
   );
 }
 
-/* --------------------------------------------------------------- Categorías */
+/* ------------------------------------------------------------------ Categories */
 
-function CategoriasCard() {
-  const { data: categorias } = useCategorias();
-  const [editando, setEditando] = useState<Categoria | "nueva" | null>(null);
-  if (!categorias) return <Card title="Categorías"><Loading /></Card>;
+function CategoriesCard() {
+  const { data: categories } = useCategories();
+  const [editing, setEditing] = useState<Category | "new" | null>(null);
+  if (!categories) return <Card title="Categories"><Loading /></Card>;
 
   return (
-    <Card title="Categorías" actions={<Button size="sm" onClick={() => setEditando("nueva")}>+ Categoría</Button>}>
-      {(["gasto", "ingreso"] as const).map((tipo) => (
-        <div key={tipo} className="mb-3">
-          <div className="mb-1 text-xs font-semibold text-muted">{tipo === "gasto" ? "Gastos" : "Ingresos"}</div>
+    <Card title="Categories" actions={<Button size="sm" onClick={() => setEditing("new")}>+ Category</Button>}>
+      {(["expense", "income"] as const).map((type) => (
+        <div key={type} className="mb-3">
+          <div className="mb-1 text-xs font-semibold text-muted">{type === "expense" ? "Expenses" : "Income"}</div>
           <div className="flex flex-wrap gap-1.5">
-            {categorias.filter((c) => c.tipo === tipo).map((c) => (
+            {categories.filter((c) => c.type === type).map((c) => (
               <button
                 key={c.id}
-                onClick={() => setEditando(c)}
-                className={`flex cursor-pointer items-center gap-1.5 rounded-full border border-line px-2.5 py-1 text-xs hover:bg-surface-2 ${c.archivada ? "opacity-50" : ""}`}
+                onClick={() => setEditing(c)}
+                className={`flex cursor-pointer items-center gap-1.5 rounded-full border border-line px-2.5 py-1 text-xs hover:bg-surface-2 ${c.archived ? "opacity-50" : ""}`}
               >
-                <Dot color={c.color} /> {c.icono} {c.nombre}
+                <Dot color={c.color} /> {c.icon} {c.name}
               </button>
             ))}
           </div>
         </div>
       ))}
-      <Modal open={!!editando} onClose={() => setEditando(null)} title={editando === "nueva" ? "Nueva categoría" : "Editar categoría"}>
-        {editando && <CategoriaForm c={editando === "nueva" ? null : editando} todas={categorias} onDone={() => setEditando(null)} />}
+      <Modal open={!!editing} onClose={() => setEditing(null)} title={editing === "new" ? "New category" : "Edit category"}>
+        {editing && <CategoryForm c={editing === "new" ? null : editing} all={categories} onDone={() => setEditing(null)} />}
       </Modal>
     </Card>
   );
 }
 
-function CategoriaForm({ c, todas, onDone }: { c: Categoria | null; todas: Categoria[]; onDone: () => void }) {
-  const [f, setF] = useState<CategoriaIn>(
-    c ?? { nombre: "", tipo: "gasto", color: "#3d6df2", icono: "", excluir_de_analisis: false, archivada: false },
+function CategoryForm({ c, all, onDone }: { c: Category | null; all: Category[]; onDone: () => void }) {
+  const [f, setF] = useState<CategoryIn>(
+    c ?? { name: "", type: "expense", color: "#3d6df2", icon: "", exclude_from_analysis: false, archived: false },
   );
-  const [moverA, setMoverA] = useState<number | "">("");
+  const [moveTo, setMoveTo] = useState<number | "">("");
   const [error, setError] = useState<unknown>(null);
-  const set = <K extends keyof CategoriaIn>(k: K, v: CategoriaIn[K]) => setF((x) => ({ ...x, [k]: v }));
-  const alternativas = todas.filter((x) => x.tipo === f.tipo && x.id !== c?.id);
+  const set = <K extends keyof CategoryIn>(k: K, v: CategoryIn[K]) => setF((x) => ({ ...x, [k]: v }));
+  const alternatives = all.filter((x) => x.type === f.type && x.id !== c?.id);
 
-  async function guardar(e: React.FormEvent) {
+  async function save(e: React.FormEvent) {
     e.preventDefault();
     try {
-      if (c) await api(`/categorias/${c.id}`, { method: "PUT", json: f });
-      else await api("/categorias", { method: "POST", json: f });
-      await refrescarTodo();
+      if (c) await api(`/categories/${c.id}`, { method: "PUT", json: f });
+      else await api("/categories", { method: "POST", json: f });
+      await refreshAll();
       onDone();
     } catch (err) {
       setError(err);
     }
   }
-  async function borrar() {
-    if (!c || !confirm(`¿Borrar «${c.nombre}»?`)) return;
+  async function remove() {
+    if (!c || !confirm(`Delete “${c.name}”?`)) return;
     try {
-      await api(`/categorias/${c.id}${moverA ? `?mover_a=${moverA}` : ""}`, { method: "DELETE" });
-      await refrescarTodo();
+      await api(`/categories/${c.id}${moveTo ? `?move_to=${moveTo}` : ""}`, { method: "DELETE" });
+      await refreshAll();
       onDone();
     } catch (err) {
       setError(err);
@@ -263,93 +263,93 @@ function CategoriaForm({ c, todas, onDone }: { c: Categoria | null; todas: Categ
   }
 
   return (
-    <form onSubmit={guardar} className="flex flex-col gap-3">
+    <form onSubmit={save} className="flex flex-col gap-3">
       <div className="grid grid-cols-[1fr_auto_auto] gap-3">
-        <Field label="Nombre"><Input required autoFocus value={f.nombre} onChange={(e) => set("nombre", e.target.value)} /></Field>
-        <Field label="Icono"><Input value={f.icono} maxLength={4} onChange={(e) => set("icono", e.target.value)} className="w-16 text-center" placeholder="🙂" /></Field>
+        <Field label="Name"><Input required autoFocus value={f.name} onChange={(e) => set("name", e.target.value)} /></Field>
+        <Field label="Icon"><Input value={f.icon} maxLength={4} onChange={(e) => set("icon", e.target.value)} className="w-16 text-center" placeholder="🙂" /></Field>
         <Field label="Color"><Input type="color" value={f.color} onChange={(e) => set("color", e.target.value)} className="h-[38px] w-14 p-1" /></Field>
       </div>
-      <Field label="Tipo">
-        <Select value={f.tipo} onChange={(e) => set("tipo", e.target.value as CategoriaIn["tipo"])}>
-          <option value="gasto">Gasto</option>
-          <option value="ingreso">Ingreso</option>
+      <Field label="Type">
+        <Select value={f.type} onChange={(e) => set("type", e.target.value as CategoryIn["type"])}>
+          <option value="expense">Expense</option>
+          <option value="income">Income</option>
         </Select>
       </Field>
       <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={f.excluir_de_analisis} onChange={(e) => set("excluir_de_analisis", e.target.checked)} />
-        Excluir del análisis (por ejemplo, ajustes o movimientos que no son gasto real)
+        <input type="checkbox" checked={f.exclude_from_analysis} onChange={(e) => set("exclude_from_analysis", e.target.checked)} />
+        Exclude from analysis (for example, adjustments or transactions that aren&apos;t real spending)
       </label>
       <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={f.archivada} onChange={(e) => set("archivada", e.target.checked)} />
-        Archivada (no aparece al registrar movimientos)
+        <input type="checkbox" checked={f.archived} onChange={(e) => set("archived", e.target.checked)} />
+        Archived (does not appear when recording transactions)
       </label>
       {c && (
-        <Field label="Al borrar, mover sus movimientos a" hint="Solo necesario si la categoría tiene movimientos.">
-          <Select value={moverA} onChange={(e) => setMoverA(e.target.value ? Number(e.target.value) : "")}>
+        <Field label="When deleting, move its transactions to" hint="Only needed if the category has transactions.">
+          <Select value={moveTo} onChange={(e) => setMoveTo(e.target.value ? Number(e.target.value) : "")}>
             <option value="">—</option>
-            {alternativas.map((x) => <option key={x.id} value={x.id}>{x.icono} {x.nombre}</option>)}
+            {alternatives.map((x) => <option key={x.id} value={x.id}>{x.icon} {x.name}</option>)}
           </Select>
         </Field>
       )}
       <ErrorMsg error={error} />
       <div className="flex gap-2">
-        <Button type="submit" variant="primary">Guardar</Button>
-        <Button type="button" onClick={onDone}>Cancelar</Button>
-        {c && <Button type="button" variant="danger" className="ml-auto" onClick={borrar}>Borrar</Button>}
+        <Button type="submit" variant="primary">Save</Button>
+        <Button type="button" onClick={onDone}>Cancel</Button>
+        {c && <Button type="button" variant="danger" className="ml-auto" onClick={remove}>Delete</Button>}
       </div>
     </form>
   );
 }
 
-/* -------------------------------------------------------------------- Datos */
+/* -------------------------------------------------------------------- Data */
 
-function DatosCard() {
+function DataCard() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
 
-  async function exportar() {
-    const data = await api("/datos/exportar");
+  async function exportBackup() {
+    const data = await api("/data/export");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
-    a.download = `mis-cuentas-${hoyISO()}.json`;
+    a.download = `personal-finance-${todayISO()}.json`;
     a.click();
     URL.revokeObjectURL(a.href);
   }
 
-  async function importar(file: File) {
+  async function importBackup(file: File) {
     setError(null);
     setMsg(null);
     try {
       const data = JSON.parse(await file.text());
-      if (!confirm("Esto reemplazará TODOS tus datos actuales por los del respaldo. ¿Continuar?")) return;
-      const r = await api<{ movimientos: number }>("/datos/importar", { method: "POST", json: data });
-      await refrescarTodo();
-      setMsg(`Respaldo importado (${r.movimientos} movimientos).`);
+      if (!confirm("This will replace ALL your current data with the backup's. Continue?")) return;
+      const r = await api<{ transactions: number }>("/data/import", { method: "POST", json: data });
+      await refreshAll();
+      setMsg(`Backup imported (${r.transactions} transactions).`);
     } catch (e) {
       setError(e);
     }
   }
 
-  async function borrarTodo() {
-    if (!confirm("¿Borrar TODOS los datos? Exporta un respaldo antes si lo necesitas.")) return;
-    if (prompt('Escribe "BORRAR" para confirmar') !== "BORRAR") return;
-    await api("/datos/todo", { method: "DELETE" });
-    await refrescarTodo();
-    setMsg("Datos borrados.");
+  async function removeAll() {
+    if (!confirm("Delete ALL data? Export a backup first if you need it.")) return;
+    if (prompt('Type "DELETE" to confirm') !== "DELETE") return;
+    await api("/data/all", { method: "DELETE" });
+    await refreshAll();
+    setMsg("Data deleted.");
   }
 
   return (
-    <Card title="Datos y respaldo" className="lg:col-span-2">
+    <Card title="Data and backup" className="lg:col-span-2">
       <p className="mb-3 text-sm text-muted">
-        Tus datos se guardan en una base de datos SQLite en tu computadora (<code>backend/cuentas.db</code>). Exporta un
-        respaldo de vez en cuando.
+        Your data is stored in a SQLite database on your computer (<code>backend/cuentas.db</code>). Export a
+        backup from time to time.
       </p>
       <div className="flex flex-wrap gap-2">
-        <Button onClick={exportar}>⬇️ Exportar respaldo (JSON)</Button>
-        <Button onClick={() => fileRef.current?.click()}>⬆️ Importar respaldo</Button>
-        <a href="/api/datos/movimientos.csv"><Button>📄 Exportar movimientos (CSV)</Button></a>
-        <Button variant="danger" onClick={borrarTodo} className="ml-auto">Borrar todo</Button>
+        <Button onClick={exportBackup}>⬇️ Export backup (JSON)</Button>
+        <Button onClick={() => fileRef.current?.click()}>⬆️ Import backup</Button>
+        <a href="/api/data/transactions.csv"><Button>📄 Export transactions (CSV)</Button></a>
+        <Button variant="danger" onClick={removeAll} className="ml-auto">Delete everything</Button>
         <input
           ref={fileRef}
           type="file"
@@ -357,7 +357,7 @@ function DatosCard() {
           hidden
           onChange={(e) => {
             const f = e.target.files?.[0];
-            if (f) importar(f);
+            if (f) importBackup(f);
             e.target.value = "";
           }}
         />

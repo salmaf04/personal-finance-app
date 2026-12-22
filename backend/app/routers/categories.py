@@ -3,33 +3,33 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import Categoria, Movimiento, Recurrente
-from ..schemas import CategoriaIn, CategoriaOut
+from ..models import Category, Recurring, Transaction
+from ..schemas import CategoryIn, CategoryOut
 
-router = APIRouter(prefix="/categorias", tags=["categorias"])
-
-
-@router.get("", response_model=list[CategoriaOut])
-def listar(db: Session = Depends(get_db)):
-    return db.scalars(select(Categoria).order_by(Categoria.tipo, Categoria.archivada, Categoria.nombre)).all()
+router = APIRouter(prefix="/categories", tags=["categories"])
 
 
-@router.post("", response_model=CategoriaOut, status_code=201)
-def crear(data: CategoriaIn, db: Session = Depends(get_db)):
-    c = Categoria(**data.model_dump())
+@router.get("", response_model=list[CategoryOut])
+def list_all(db: Session = Depends(get_db)):
+    return db.scalars(select(Category).order_by(Category.type, Category.archived, Category.name)).all()
+
+
+@router.post("", response_model=CategoryOut, status_code=201)
+def create(data: CategoryIn, db: Session = Depends(get_db)):
+    c = Category(**data.model_dump())
     db.add(c)
     db.commit()
     db.refresh(c)
     return c
 
 
-@router.put("/{cat_id}", response_model=CategoriaOut)
-def editar(cat_id: int, data: CategoriaIn, db: Session = Depends(get_db)):
-    c = db.get(Categoria, cat_id)
+@router.put("/{cat_id}", response_model=CategoryOut)
+def edit(cat_id: int, data: CategoryIn, db: Session = Depends(get_db)):
+    c = db.get(Category, cat_id)
     if not c:
-        raise HTTPException(404, "Categoría no encontrada")
-    if data.tipo != c.tipo and db.scalar(select(Movimiento.id).where(Movimiento.categoria_id == c.id).limit(1)):
-        raise HTTPException(409, "No se puede cambiar el tipo de una categoría con movimientos")
+        raise HTTPException(404, "Category not found")
+    if data.type != c.type and db.scalar(select(Transaction.id).where(Transaction.category_id == c.id).limit(1)):
+        raise HTTPException(409, "Cannot change the type of a category that has transactions")
     for k, v in data.model_dump().items():
         setattr(c, k, v)
     db.commit()
@@ -37,19 +37,19 @@ def editar(cat_id: int, data: CategoriaIn, db: Session = Depends(get_db)):
 
 
 @router.delete("/{cat_id}", status_code=204)
-def borrar(cat_id: int, mover_a: int | None = None, db: Session = Depends(get_db)):
-    """Borra la categoría. Si tiene movimientos, hay que indicar `mover_a` (otra categoría del mismo tipo)."""
-    c = db.get(Categoria, cat_id)
+def remove(cat_id: int, move_to: int | None = None, db: Session = Depends(get_db)):
+    """Deletes the category. If it has transactions, `move_to` must be given (another category of the same type)."""
+    c = db.get(Category, cat_id)
     if not c:
-        raise HTTPException(404, "Categoría no encontrada")
-    usada = db.scalar(select(Movimiento.id).where(Movimiento.categoria_id == c.id).limit(1)) or db.scalar(
-        select(Recurrente.id).where(Recurrente.categoria_id == c.id).limit(1)
+        raise HTTPException(404, "Category not found")
+    used = db.scalar(select(Transaction.id).where(Transaction.category_id == c.id).limit(1)) or db.scalar(
+        select(Recurring.id).where(Recurring.category_id == c.id).limit(1)
     )
-    if usada:
-        destino = db.get(Categoria, mover_a) if mover_a else None
-        if not destino or destino.tipo != c.tipo or destino.id == c.id:
-            raise HTTPException(409, "La categoría tiene movimientos: elige otra categoría del mismo tipo para moverlos")
-        db.execute(update(Movimiento).where(Movimiento.categoria_id == c.id).values(categoria_id=destino.id))
-        db.execute(update(Recurrente).where(Recurrente.categoria_id == c.id).values(categoria_id=destino.id))
+    if used:
+        destination = db.get(Category, move_to) if move_to else None
+        if not destination or destination.type != c.type or destination.id == c.id:
+            raise HTTPException(409, "The category has transactions: choose another category of the same type to move them to")
+        db.execute(update(Transaction).where(Transaction.category_id == c.id).values(category_id=destination.id))
+        db.execute(update(Recurring).where(Recurring.category_id == c.id).values(category_id=destination.id))
     db.delete(c)
     db.commit()

@@ -1,8 +1,8 @@
 {
-  "name": "Mis Cuentas",
-  "short_name": "Cuentas",
-  "description": "Finanzas personales multi-moneda: ingresos, gastos, análisis y proyecciones",
-  "lang": "es",
+  "name": "Personal Finance",
+  "short_name": "Finance",
+  "description": "Multi-currency personal finance: income, expenses, analysis and projections",
+  "lang": "en",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

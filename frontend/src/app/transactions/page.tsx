@@ -1,117 +1,117 @@
 "use client";
 
 import { useState } from "react";
-import { TransactionItem, useMapas } from "@/components/TransactionItem";
-import { useNuevoMovimiento } from "@/components/TransactionProvider";
+import { TransactionItem, useMaps } from "@/components/TransactionItem";
+import { useNewTransaction } from "@/components/TransactionProvider";
 import { Button, Card, Empty, Field, Input, Loading, Money, PageHeader, Select } from "@/components/ui";
-import { useCategorias, useConfig, useCuentas, useMovimientos } from "@/lib/api";
-import { fechaLarga, mesActual, nombreMes, rangoMes, sumarMes } from "@/lib/format";
-import type { Movimiento } from "@/lib/types";
+import { useCategories, useConfig, useAccounts, useTransactions } from "@/lib/api";
+import { longDate, currentMonth, monthName, monthRange, addMonths } from "@/lib/format";
+import type { Transaction } from "@/lib/types";
 
-const POR_PAGINA = 100;
+const PAGE_SIZE = 100;
 
-export default function MovimientosPage() {
-  const [mes, setMes] = useState(mesActual());
-  const [cuenta, setCuenta] = useState("");
-  const [categoria, setCategoria] = useState("");
-  const [tipo, setTipo] = useState("");
+export default function TransactionsPage() {
+  const [month, setMonth] = useState(currentMonth());
+  const [account, setAccount] = useState("");
+  const [category, setCategory] = useState("");
+  const [type, setType] = useState("");
   const [q, setQ] = useState("");
-  const [limite, setLimite] = useState(POR_PAGINA);
+  const [limit, setLimit] = useState(PAGE_SIZE);
 
   const { data: config } = useConfig();
-  const { data: cuentas } = useCuentas();
-  const { data: categorias } = useCategorias();
-  const rango = mes ? rangoMes(mes) : { desde: undefined, hasta: undefined };
-  const { data, isLoading } = useMovimientos({
-    ...rango,
-    cuenta_id: cuenta,
-    categoria_id: categoria,
-    tipo,
+  const { data: accounts } = useAccounts();
+  const { data: categories } = useCategories();
+  const range = month ? monthRange(month) : { since: undefined, until: undefined };
+  const { data, isLoading } = useTransactions({
+    ...range,
+    account_id: account,
+    category_id: category,
+    type,
     q,
-    limit: limite,
+    limit: limit,
   });
-  const { cuentasMap, categoriasMap } = useMapas(cuentas, categorias);
-  const nuevo = useNuevoMovimiento();
-  const base = config?.moneda_base ?? "";
+  const { accountsMap, categoriesMap } = useMaps(accounts, categories);
+  const newTransaction = useNewTransaction();
+  const base = config?.base_currency ?? "";
 
-  // Agrupar por día
-  const grupos: [string, Movimiento[]][] = [];
+  // Group by day
+  const groups: [string, Transaction[]][] = [];
   for (const m of data?.items ?? []) {
-    const g = grupos[grupos.length - 1];
-    if (g && g[0] === m.fecha) g[1].push(m);
-    else grupos.push([m.fecha, [m]]);
+    const g = groups[groups.length - 1];
+    if (g && g[0] === m.date) g[1].push(m);
+    else groups.push([m.date, [m]]);
   }
 
   return (
     <>
-      <PageHeader title="Movimientos">
-        <Button variant="primary" onClick={() => nuevo()}>+ Nuevo movimiento</Button>
+      <PageHeader title="Transactions">
+        <Button variant="primary" onClick={() => newTransaction()}>+ New transaction</Button>
       </PageHeader>
 
       <Card className="mb-5">
         <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-          <Field label="Mes">
+          <Field label="Month">
             <div className="flex gap-1">
-              <Button size="sm" variant="ghost" onClick={() => setMes(sumarMes(mes || mesActual(), -1))} aria-label="Mes anterior">‹</Button>
-              <Input type="month" value={mes} onChange={(e) => setMes(e.target.value)} />
-              <Button size="sm" variant="ghost" onClick={() => setMes(sumarMes(mes || mesActual(), 1))} aria-label="Mes siguiente">›</Button>
+              <Button size="sm" variant="ghost" onClick={() => setMonth(addMonths(month || currentMonth(), -1))} aria-label="Previous month">‹</Button>
+              <Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
+              <Button size="sm" variant="ghost" onClick={() => setMonth(addMonths(month || currentMonth(), 1))} aria-label="Next month">›</Button>
             </div>
           </Field>
-          <Field label="Cuenta">
-            <Select value={cuenta} onChange={(e) => setCuenta(e.target.value)}>
-              <option value="">Todas</option>
-              {cuentas?.map((c) => <option key={c.id} value={c.id}>{c.nombre} ({c.moneda_codigo})</option>)}
+          <Field label="Account">
+            <Select value={account} onChange={(e) => setAccount(e.target.value)}>
+              <option value="">All</option>
+              {accounts?.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.currency_code})</option>)}
             </Select>
           </Field>
-          <Field label="Categoría">
-            <Select value={categoria} onChange={(e) => setCategoria(e.target.value)}>
-              <option value="">Todas</option>
-              {categorias?.map((c) => <option key={c.id} value={c.id}>{c.icono} {c.nombre}</option>)}
+          <Field label="Category">
+            <Select value={category} onChange={(e) => setCategory(e.target.value)}>
+              <option value="">All</option>
+              {categories?.map((c) => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}
             </Select>
           </Field>
-          <Field label="Tipo">
-            <Select value={tipo} onChange={(e) => setTipo(e.target.value)}>
-              <option value="">Todos</option>
-              <option value="gasto">Gastos</option>
-              <option value="ingreso">Ingresos</option>
-              <option value="transferencia">Transferencias</option>
+          <Field label="Type">
+            <Select value={type} onChange={(e) => setType(e.target.value)}>
+              <option value="">All</option>
+              <option value="expense">Expenses</option>
+              <option value="income">Income</option>
+              <option value="transfer">Transfers</option>
             </Select>
           </Field>
-          <Field label="Buscar en notas">
-            <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ej: gasolina" />
+          <Field label="Search notes">
+            <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="E.g. gas" />
           </Field>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
           <span className="text-muted">
-            {mes ? nombreMes(mes, true) : "Todas las fechas"} · {data?.total ?? 0} movimientos
+            {month ? monthName(month, true) : "All dates"} · {data?.total ?? 0} transactions
           </span>
-          <span>Ingresos <Money value={data?.total_ingresos_base ?? 0} moneda={base} className="font-semibold text-pos" /></span>
-          <span>Gastos <Money value={data?.total_gastos_base ?? 0} moneda={base} className="font-semibold text-neg" /></span>
-          {mes && <button className="cursor-pointer text-primary" onClick={() => setMes("")}>Ver todas las fechas</button>}
+          <span>Income <Money value={data?.total_income_base ?? 0} currency={base} className="font-semibold text-pos" /></span>
+          <span>Expenses <Money value={data?.total_expenses_base ?? 0} currency={base} className="font-semibold text-neg" /></span>
+          {month && <button className="cursor-pointer text-primary" onClick={() => setMonth("")}>View all dates</button>}
         </div>
       </Card>
 
       <Card>
         {isLoading && !data ? (
           <Loading />
-        ) : grupos.length ? (
+        ) : groups.length ? (
           <>
-            {grupos.map(([fecha, movs]) => (
-              <div key={fecha} className="mb-2">
-                <div className="px-2 pt-2 pb-1 text-xs font-semibold text-muted">{fechaLarga(fecha)}</div>
-                {movs.map((m) => (
-                  <TransactionItem key={m.id} m={m} cuentas={cuentasMap} categorias={categoriasMap} base={base} mostrarFecha={false} />
+            {groups.map(([date, txns]) => (
+              <div key={date} className="mb-2">
+                <div className="px-2 pt-2 pb-1 text-xs font-semibold text-muted">{longDate(date)}</div>
+                {txns.map((m) => (
+                  <TransactionItem key={m.id} m={m} accounts={accountsMap} categories={categoriesMap} base={base} showDate={false} />
                 ))}
               </div>
             ))}
             {data && data.total > data.items.length && (
               <div className="mt-3 text-center">
-                <Button onClick={() => setLimite((l) => l + POR_PAGINA)}>Cargar más ({data.total - data.items.length} restantes)</Button>
+                <Button onClick={() => setLimit((l) => l + PAGE_SIZE)}>Load more ({data.total - data.items.length} remaining)</Button>
               </div>
             )}
           </>
         ) : (
-          <Empty>No hay movimientos con estos filtros.</Empty>
+          <Empty>No transactions match these filters.</Empty>
         )}
       </Card>
     </>

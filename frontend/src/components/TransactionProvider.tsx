@@ -2,146 +2,146 @@
 
 import Link from "next/link";
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
-import { api, refrescarTodo, useCategorias, useCuentas, useMonedas } from "@/lib/api";
-import { dinero, hoyISO } from "@/lib/format";
-import type { Movimiento, MovimientoIn, TipoMovimiento } from "@/lib/types";
+import { api, refreshAll, useCategories, useAccounts, useCurrencies } from "@/lib/api";
+import { formatMoney, todayISO } from "@/lib/format";
+import type { Transaction, TransactionIn, TransactionType } from "@/lib/types";
 import { Button, cx, ErrorMsg, Field, Input, Modal, Select } from "./ui";
 
-type Abrir = (mov?: Movimiento | Partial<MovimientoIn>) => void;
-const Ctx = createContext<Abrir>(() => {});
+type OpenForm = (txn?: Transaction | Partial<TransactionIn>) => void;
+const Ctx = createContext<OpenForm>(() => {});
 
-/** Hook para abrir el formulario de movimiento desde cualquier parte. */
-export const useNuevoMovimiento = () => useContext(Ctx);
+/** Hook to open the transaction form from anywhere. */
+export const useNewTransaction = () => useContext(Ctx);
 
 export function TransactionProvider({ children }: { children: ReactNode }) {
-  const [estado, setEstado] = useState<{ open: boolean; mov?: Movimiento | Partial<MovimientoIn>; key: number }>({
+  const [formState, setFormState] = useState<{ open: boolean; txn?: Transaction | Partial<TransactionIn>; key: number }>({
     open: false,
     key: 0,
   });
-  const abrir = useCallback<Abrir>((mov) => setEstado((s) => ({ open: true, mov, key: s.key + 1 })), []);
-  const cerrar = () => setEstado((s) => ({ ...s, open: false }));
+  const openForm = useCallback<OpenForm>((txn) => setFormState((s) => ({ open: true, txn, key: s.key + 1 })), []);
+  const close = () => setFormState((s) => ({ ...s, open: false }));
   return (
-    <Ctx.Provider value={abrir}>
+    <Ctx.Provider value={openForm}>
       {children}
       <Modal
-        open={estado.open}
-        onClose={cerrar}
-        title={estado.mov && "id" in estado.mov ? "Editar movimiento" : "Nuevo movimiento"}
+        open={formState.open}
+        onClose={close}
+        title={formState.txn && "id" in formState.txn ? "Edit transaction" : "New transaction"}
       >
-        <MovimientoForm key={estado.key} inicial={estado.mov} onDone={cerrar} />
+        <TransactionForm key={formState.key} initial={formState.txn} onDone={close} />
       </Modal>
     </Ctx.Provider>
   );
 }
 
-function MovimientoForm({ inicial, onDone }: { inicial?: Movimiento | Partial<MovimientoIn>; onDone: () => void }) {
-  const { data: cuentas = [], isLoading: cargandoCuentas } = useCuentas();
-  const { data: categorias = [] } = useCategorias();
-  const { data: monedas = [] } = useMonedas();
-  const editando = inicial && "id" in inicial ? (inicial as Movimiento) : null;
-  const activas = cuentas.filter((c) => !c.archivada || c.id === inicial?.cuenta_id || c.id === inicial?.cuenta_destino_id);
+function TransactionForm({ initial, onDone }: { initial?: Transaction | Partial<TransactionIn>; onDone: () => void }) {
+  const { data: accounts = [], isLoading: loadingAccounts } = useAccounts();
+  const { data: categories = [] } = useCategories();
+  const { data: currencies = [] } = useCurrencies();
+  const editing = initial && "id" in initial ? (initial as Transaction) : null;
+  const active = accounts.filter((c) => !c.archived || c.id === initial?.account_id || c.id === initial?.destination_account_id);
 
-  const [tipo, setTipo] = useState<TipoMovimiento>(inicial?.tipo ?? "gasto");
-  const [fecha, setFecha] = useState(inicial?.fecha ?? hoyISO());
-  const [cuentaId, setCuentaId] = useState<number | "">(inicial?.cuenta_id ?? activas[0]?.id ?? "");
-  const [destinoId, setDestinoId] = useState<number | "">(inicial?.cuenta_destino_id ?? activas[1]?.id ?? "");
-  const [monto, setMonto] = useState(inicial?.monto ? String(inicial.monto) : "");
-  const [montoDestino, setMontoDestino] = useState(inicial?.monto_destino ? String(inicial.monto_destino) : "");
-  const [destinoManual, setDestinoManual] = useState(!!editando);
-  const [categoriaId, setCategoriaId] = useState<number | "">(inicial?.categoria_id ?? "");
-  const [nota, setNota] = useState(inicial?.nota ?? "");
+  const [type, setType] = useState<TransactionType>(initial?.type ?? "expense");
+  const [date, setDate] = useState(initial?.date ?? todayISO());
+  const [accountId, setAccountId] = useState<number | "">(initial?.account_id ?? active[0]?.id ?? "");
+  const [destinationId, setDestinationId] = useState<number | "">(initial?.destination_account_id ?? active[1]?.id ?? "");
+  const [amount, setAmount] = useState(initial?.amount ? String(initial.amount) : "");
+  const [destinationAmount, setDestinationAmount] = useState(initial?.destination_amount ? String(initial.destination_amount) : "");
+  const [destinationManual, setDestinationManual] = useState(!!editing);
+  const [categoryId, setCategoryId] = useState<number | "">(initial?.category_id ?? "");
+  const [note, setNote] = useState(initial?.note ?? "");
   const [error, setError] = useState<unknown>(null);
-  const [guardando, setGuardando] = useState(false);
+  const [saving, setSaving] = useState(false);
 
-  // Si las cuentas llegaron después de montar el formulario, usar valores por defecto.
-  const cuentaEf = cuentaId === "" ? (activas[0]?.id ?? "") : cuentaId;
-  const destinoEf = destinoId === "" ? (activas.find((c) => c.id !== cuentaEf)?.id ?? "") : destinoId;
-  const cuenta = cuentas.find((c) => c.id === cuentaEf);
-  const destino = cuentas.find((c) => c.id === destinoEf);
-  const cats = categorias.filter((c) => c.tipo === tipo && (!c.archivada || c.id === categoriaId));
-  const catSel = cats.some((c) => c.id === categoriaId) ? categoriaId : (cats[0]?.id ?? "");
-  const cambio = tipo === "transferencia" && cuenta && destino && cuenta.moneda_codigo !== destino.moneda_codigo;
+  // If the accounts arrived after the form mounted, use default values.
+  const accountEffective = accountId === "" ? (active[0]?.id ?? "") : accountId;
+  const destinationEffective = destinationId === "" ? (active.find((c) => c.id !== accountEffective)?.id ?? "") : destinationId;
+  const account = accounts.find((c) => c.id === accountEffective);
+  const destination = accounts.find((c) => c.id === destinationEffective);
+  const cats = categories.filter((c) => c.type === type && (!c.archived || c.id === categoryId));
+  const catSel = cats.some((c) => c.id === categoryId) ? categoryId : (cats[0]?.id ?? "");
+  const exchange = type === "transfer" && account && destination && account.currency_code !== destination.currency_code;
 
-  // Monto destino sugerido según las tasas actuales.
-  const sugerido = useMemo(() => {
-    if (!cuenta || !destino || !monto) return "";
-    const t = (cod: string) => monedas.find((m) => m.codigo === cod)?.tasa_actual ?? 1;
-    const v = (Number(monto) / t(cuenta.moneda_codigo)) * t(destino.moneda_codigo);
+  // Suggested destination amount based on current rates.
+  const suggested = useMemo(() => {
+    if (!account || !destination || !amount) return "";
+    const t = (code: string) => currencies.find((m) => m.code === code)?.current_rate ?? 1;
+    const v = (Number(amount) / t(account.currency_code)) * t(destination.currency_code);
     return String(Math.round(v * 100) / 100);
-  }, [cuenta, destino, monto, monedas]);
-  const montoDestinoFinal = destinoManual ? montoDestino : sugerido;
+  }, [account, destination, amount, currencies]);
+  const finalDestinationAmount = destinationManual ? destinationAmount : suggested;
 
-  if (cargandoCuentas) return <div className="py-6 text-center text-sm text-muted">Cargando…</div>;
-  if (!cuentas.length) {
+  if (loadingAccounts) return <div className="py-6 text-center text-sm text-muted">Loading…</div>;
+  if (!accounts.length) {
     return (
       <div className="space-y-4 text-sm">
-        <p>Primero necesitas crear al menos una cuenta.</p>
+        <p>You first need to create at least one account.</p>
         <Link href="/accounts" className="font-medium text-primary underline" onClick={onDone}>
-          Ir a Cuentas →
+          Go to Accounts →
         </Link>
       </div>
     );
   }
 
-  async function guardar(e: React.FormEvent) {
+  async function save(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    setGuardando(true);
-    const body: MovimientoIn = {
-      tipo,
-      fecha,
-      cuenta_id: Number(cuentaEf),
-      monto: Number(monto),
-      nota,
-      ...(tipo === "transferencia"
-        ? { cuenta_destino_id: Number(destinoEf), monto_destino: Number(montoDestinoFinal) || null }
-        : { categoria_id: Number(catSel) }),
+    setSaving(true);
+    const body: TransactionIn = {
+      type,
+      date,
+      account_id: Number(accountEffective),
+      amount: Number(amount),
+      note,
+      ...(type === "transfer"
+        ? { destination_account_id: Number(destinationEffective), destination_amount: Number(finalDestinationAmount) || null }
+        : { category_id: Number(catSel) }),
     };
     try {
-      if (editando) await api(`/movimientos/${editando.id}`, { method: "PUT", json: body });
-      else await api("/movimientos", { method: "POST", json: body });
-      await refrescarTodo();
+      if (editing) await api(`/transactions/${editing.id}`, { method: "PUT", json: body });
+      else await api("/transactions", { method: "POST", json: body });
+      await refreshAll();
       onDone();
     } catch (err) {
       setError(err);
     } finally {
-      setGuardando(false);
+      setSaving(false);
     }
   }
 
-  async function eliminar() {
-    if (!editando || !confirm("¿Eliminar este movimiento?")) return;
-    await api(`/movimientos/${editando.id}`, { method: "DELETE" });
-    await refrescarTodo();
+  async function remove() {
+    if (!editing || !confirm("Delete this transaction?")) return;
+    await api(`/transactions/${editing.id}`, { method: "DELETE" });
+    await refreshAll();
     onDone();
   }
 
   return (
-    <form onSubmit={guardar} className="flex flex-col gap-3">
+    <form onSubmit={save} className="flex flex-col gap-3">
       <div className="grid grid-cols-3 overflow-hidden rounded-lg border border-line text-sm">
-        {(["gasto", "ingreso", "transferencia"] as const).map((t) => (
+        {(["expense", "income", "transfer"] as const).map((t) => (
           <button
             type="button"
             key={t}
-            onClick={() => setTipo(t)}
+            onClick={() => setType(t)}
             className={cx(
               "cursor-pointer py-2 font-medium",
-              tipo === t
-                ? t === "gasto"
+              type === t
+                ? t === "expense"
                   ? "bg-neg text-white"
-                  : t === "ingreso"
+                  : t === "income"
                     ? "bg-pos text-white"
                     : "bg-primary text-primary-fg"
                 : "text-muted hover:bg-surface-2",
             )}
           >
-            {t === "gasto" ? "Gasto" : t === "ingreso" ? "Ingreso" : "Transferencia"}
+            {t === "expense" ? "Expense" : t === "income" ? "Income" : "Transfer"}
           </button>
         ))}
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        <Field label={`Monto${cuenta ? ` (${cuenta.moneda_codigo})` : ""}`}>
+        <Field label={`Amount${account ? ` (${account.currency_code})` : ""}`}>
           <Input
             type="number"
             step="0.01"
@@ -149,93 +149,93 @@ function MovimientoForm({ inicial, onDone }: { inicial?: Movimiento | Partial<Mo
             required
             autoFocus
             inputMode="decimal"
-            value={monto}
-            onChange={(e) => setMonto(e.target.value)}
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
             className="text-lg font-semibold"
           />
         </Field>
-        <Field label="Fecha">
-          <Input type="date" required value={fecha} onChange={(e) => setFecha(e.target.value)} />
+        <Field label="Date">
+          <Input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
         </Field>
       </div>
 
-      <Field label={tipo === "transferencia" ? "Desde la cuenta" : "Cuenta"}>
-        <Select value={cuentaEf} onChange={(e) => setCuentaId(Number(e.target.value))} required>
-          {activas.map((c) => (
+      <Field label={type === "transfer" ? "From account" : "Account"}>
+        <Select value={accountEffective} onChange={(e) => setAccountId(Number(e.target.value))} required>
+          {active.map((c) => (
             <option key={c.id} value={c.id}>
-              {c.nombre} · {dinero(c.saldo, c.moneda_codigo)}
+              {c.name} · {formatMoney(c.balance, c.currency_code)}
             </option>
           ))}
         </Select>
       </Field>
 
-      {tipo === "transferencia" ? (
+      {type === "transfer" ? (
         <>
-          <Field label="Hacia la cuenta">
-            <Select value={destinoEf} onChange={(e) => { setDestinoId(Number(e.target.value)); setDestinoManual(false); }} required>
-              {activas.map((c) => (
-                <option key={c.id} value={c.id} disabled={c.id === cuentaEf}>
-                  {c.nombre} ({c.moneda_codigo})
+          <Field label="To account">
+            <Select value={destinationEffective} onChange={(e) => { setDestinationId(Number(e.target.value)); setDestinationManual(false); }} required>
+              {active.map((c) => (
+                <option key={c.id} value={c.id} disabled={c.id === accountEffective}>
+                  {c.name} ({c.currency_code})
                 </option>
               ))}
             </Select>
           </Field>
-          {cambio && (
+          {exchange && (
             <Field
-              label={`Monto recibido (${destino!.moneda_codigo})`}
-              hint="Calculado con tu tasa actual. Cámbialo si recibiste otra cantidad (la tasa real del cambio)."
+              label={`Received amount (${destination!.currency_code})`}
+              hint="Calculated with your current rate. Change it if you received a different amount (the real exchange rate)."
             >
               <Input
                 type="number"
                 step="0.01"
                 min="0.01"
-                value={montoDestinoFinal}
-                onChange={(e) => { setDestinoManual(true); setMontoDestino(e.target.value); }}
+                value={finalDestinationAmount}
+                onChange={(e) => { setDestinationManual(true); setDestinationAmount(e.target.value); }}
               />
-              {monto && montoDestinoFinal && (
+              {amount && finalDestinationAmount && (
                 <span className="text-xs text-muted">
-                  Tasa efectiva: 1 {cuenta!.moneda_codigo} = {(Number(montoDestinoFinal) / Number(monto)).toFixed(4)}{" "}
-                  {destino!.moneda_codigo}
+                  Effective rate: 1 {account!.currency_code} = {(Number(finalDestinationAmount) / Number(amount)).toFixed(4)}{" "}
+                  {destination!.currency_code}
                 </span>
               )}
             </Field>
           )}
         </>
       ) : (
-        <Field label="Categoría" grupo>
+        <Field label="Category" group>
           <div className="flex flex-wrap gap-1.5">
             {cats.map((c) => (
               <button
                 type="button"
                 key={c.id}
-                onClick={() => setCategoriaId(c.id)}
+                onClick={() => setCategoryId(c.id)}
                 className={cx(
                   "cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium transition",
                   catSel === c.id ? "text-white" : "border-line text-fg hover:bg-surface-2",
                 )}
                 style={catSel === c.id ? { background: c.color, borderColor: c.color } : undefined}
               >
-                {c.icono} {c.nombre}
+                {c.icon} {c.name}
               </button>
             ))}
           </div>
         </Field>
       )}
 
-      <Field label="Nota (opcional)">
-        <Input value={nota} maxLength={300} onChange={(e) => setNota(e.target.value)} placeholder="Ej: mercado, gasolina, regalo…" />
+      <Field label="Note (optional)">
+        <Input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder="E.g. groceries, gas, gift…" />
       </Field>
 
       <ErrorMsg error={error} />
 
       <div className="mt-1 flex flex-wrap gap-2">
-        <Button type="submit" variant="primary" disabled={guardando}>
-          {guardando ? "Guardando…" : "Guardar"}
+        <Button type="submit" variant="primary" disabled={saving}>
+          {saving ? "Saving…" : "Save"}
         </Button>
-        <Button type="button" onClick={onDone}>Cancelar</Button>
-        {editando && (
-          <Button type="button" variant="danger" className="ml-auto" onClick={eliminar}>
-            Eliminar
+        <Button type="button" onClick={onDone}>Cancel</Button>
+        {editing && (
+          <Button type="button" variant="danger" className="ml-auto" onClick={remove}>
+            Delete
           </Button>
         )}
       </div>

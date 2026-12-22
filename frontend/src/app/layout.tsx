@@ -8,20 +8,20 @@ const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Mis Cuentas",
-  description: "Finanzas personales multi-moneda: ingresos, gastos, análisis y proyecciones",
+  title: "Personal Finance",
+  description: "Multi-currency personal finance: income, expenses, analysis and projections",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "Mis Cuentas",
+    title: "Personal Finance",
   },
   icons: { apple: "/apple-touch-icon.png" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="es" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
       <body className="min-h-full font-sans">
         <TransactionProvider>
           <div className="flex min-h-screen flex-col md:flex-row">

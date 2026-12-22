@@ -8,17 +8,17 @@ $log = Join-Path $logDir 'personal-finance.log'
 
 if (Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue) { exit }
 
-$espera = 0
-while ((Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue) -and $espera -lt 15) {
+$waited = 0
+while ((Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue) -and $waited -lt 15) {
   Start-Sleep -Seconds 1
-  $espera++
+  $waited++
 }
 
 $pnpm = Get-Command pnpm -ErrorAction SilentlyContinue
 if (-not $pnpm) {
-  "=== $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') ERROR: pnpm no esta en PATH ===" | Out-File $log -Append
+  "=== $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') ERROR: pnpm is not in PATH ===" | Out-File $log -Append
   exit 1
 }
 
-"=== $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') arrancando ===" | Out-File $log -Append
+"=== $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') starting ===" | Out-File $log -Append
 & $pnpm.Source start *>> $log

@@ -1,11 +1,11 @@
 import os
 import tempfile
-from datetime import date, timedelta
+import datetime as dt
 
 import pytest
 
 _tmp = tempfile.mkdtemp()
-os.environ["CUENTAS_DB_URL"] = f"sqlite:///{_tmp}/test.db"
+os.environ["FINANCE_DB_URL"] = f"sqlite:///{_tmp}/test.db"
 
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -20,134 +20,159 @@ def client():
         yield c
 
 
-def cat(client, nombre):
-    return next(c["id"] for c in client.get("/api/categorias").json() if c["nombre"] == nombre)
+def cat(client, name):
+    return next(c["id"] for c in client.get("/api/categories").json() if c["name"] == name)
 
 
-def cuenta(client, nombre, moneda, saldo=0, **kw):
-    r = client.post("/api/cuentas", json={"nombre": nombre, "moneda_codigo": moneda, "saldo_inicial": saldo, **kw})
+def account(client, name, currency, balance=0, **kw):
+    r = client.post("/api/accounts", json={"name": name, "currency_code": currency, "initial_balance": balance, **kw})
     assert r.status_code == 201, r.text
     return r.json()["id"]
 
 
-def mov(client, **kw):
-    r = client.post("/api/movimientos", json=kw)
+def txn(client, **kw):
+    r = client.post("/api/transactions", json=kw)
     assert r.status_code == 201, r.text
     return r.json()
 
 
-def test_saldos_y_transferencia_con_cambio(client):
-    usd = cuenta(client, "Efectivo USD", "USD", 100)
-    cup = cuenta(client, "Tarjeta CUP", "CUP", 1000)
-    hoy = date.today().isoformat()
-    mov(client, tipo="gasto", fecha=hoy, cuenta_id=cup, monto=400, categoria_id=cat(client, "Comida"))
-    # Sin monto_destino se calcula con la tasa (1 USD = 400 CUP)
-    t = mov(client, tipo="transferencia", fecha=hoy, cuenta_id=usd, cuenta_destino_id=cup, monto=10)
-    assert t["monto_destino"] == 4000
+def test_balances_and_transfer_with_exchange(client):
+    usd = account(client, "Cash USD", "USD", 100)
+    cup = account(client, "Card CUP", "CUP", 1000)
+    today = dt.date.today().isoformat()
+    txn(client, type="expense", date=today, account_id=cup, amount=400, category_id=cat(client, "Food"))
+    # Without destination_amount it is computed from the rate (1 USD = 400 CUP)
+    t = txn(client, type="transfer", date=today, account_id=usd, destination_account_id=cup, amount=10)
+    assert t["destination_amount"] == 4000
 
-    cuentas = {c["id"]: c for c in client.get("/api/cuentas").json()}
-    assert cuentas[usd]["saldo"] == 90
-    assert cuentas[cup]["saldo"] == 4600
-    assert cuentas[cup]["saldo_base"] == pytest.approx(11.5)
+    accounts = {c["id"]: c for c in client.get("/api/accounts").json()}
+    assert accounts[usd]["balance"] == 90
+    assert accounts[cup]["balance"] == 4600
+    assert accounts[cup]["base_balance"] == pytest.approx(11.5)
 
-    r = client.get("/api/analisis/resumen").json()
-    assert r["patrimonio"] == pytest.approx(101.5)
-    assert r["gastos_mes"] == pytest.approx(1.0)  # 400 CUP = 1 USD; la transferencia no es gasto
-
-
-def test_tasa_historica(client):
-    cup = cuenta(client, "CUP", "CUP")
-    hoy = date.today()
-    hace_40 = hoy - timedelta(days=40)
-    client.post("/api/monedas/CUP/tasas", json={"fecha": (hace_40 - timedelta(days=1)).isoformat(), "tasa": 200})
-    client.post("/api/monedas/CUP/tasas", json={"fecha": hoy.isoformat(), "tasa": 500})
-    c = cat(client, "Comida")
-    viejo = mov(client, tipo="gasto", fecha=hace_40.isoformat(), cuenta_id=cup, monto=1000, categoria_id=c)
-    nuevo = mov(client, tipo="gasto", fecha=hoy.isoformat(), cuenta_id=cup, monto=1000, categoria_id=c)
-    assert viejo["valor_base"] == pytest.approx(5.0)  # 1000 / 200
-    assert nuevo["valor_base"] == pytest.approx(2.0)  # 1000 / 500
+    r = client.get("/api/analysis/summary").json()
+    assert r["net_worth"] == pytest.approx(101.5)
+    assert r["month_expenses"] == pytest.approx(1.0)  # 400 CUP = 1 USD; the transfer is not an expense
 
 
-def test_cambiar_moneda_base(client):
-    cuenta(client, "Ahorro EUR", "EUR", 92)
-    antes = client.get("/api/analisis/resumen").json()["patrimonio"]
-    assert antes == pytest.approx(100)
-    assert client.put("/api/config", json={"moneda_base": "EUR"}).status_code == 200
-    monedas = {m["codigo"]: m for m in client.get("/api/monedas").json()}
-    assert monedas["EUR"]["es_base"]
-    assert monedas["USD"]["tasa_actual"] == pytest.approx(1 / 0.92)
-    assert monedas["CUP"]["tasa_actual"] == pytest.approx(400 / 0.92)
-    assert client.get("/api/analisis/resumen").json()["patrimonio"] == pytest.approx(92)
+def test_historical_rate(client):
+    cup = account(client, "CUP", "CUP")
+    today = dt.date.today()
+    ago_40 = today - dt.timedelta(days=40)
+    client.post("/api/currencies/CUP/rates", json={"date": (ago_40 - dt.timedelta(days=1)).isoformat(), "rate": 200})
+    client.post("/api/currencies/CUP/rates", json={"date": today.isoformat(), "rate": 500})
+    c = cat(client, "Food")
+    old = txn(client, type="expense", date=ago_40.isoformat(), account_id=cup, amount=1000, category_id=c)
+    new = txn(client, type="expense", date=today.isoformat(), account_id=cup, amount=1000, category_id=c)
+    assert old["base_value"] == pytest.approx(5.0)  # 1000 / 200
+    assert new["base_value"] == pytest.approx(2.0)  # 1000 / 500
 
 
-def test_validaciones(client):
-    usd = cuenta(client, "USD", "USD")
-    r = client.post("/api/movimientos", json={"tipo": "gasto", "fecha": "2026-01-01", "cuenta_id": usd, "monto": 5})
+def test_change_base_currency(client):
+    account(client, "Savings EUR", "EUR", 92)
+    before = client.get("/api/analysis/summary").json()["net_worth"]
+    assert before == pytest.approx(100)
+    assert client.put("/api/config", json={"base_currency": "EUR"}).status_code == 200
+    currencies = {m["code"]: m for m in client.get("/api/currencies").json()}
+    assert currencies["EUR"]["is_base"]
+    assert currencies["USD"]["current_rate"] == pytest.approx(1 / 0.92)
+    assert currencies["CUP"]["current_rate"] == pytest.approx(400 / 0.92)
+    assert client.get("/api/analysis/summary").json()["net_worth"] == pytest.approx(92)
+
+
+def test_validations(client):
+    usd = account(client, "USD", "USD")
+    r = client.post("/api/transactions", json={"type": "expense", "date": "2026-01-01", "account_id": usd, "amount": 5})
     assert r.status_code == 422
     r = client.post(
-        "/api/movimientos",
-        json={"tipo": "gasto", "fecha": "2026-01-01", "cuenta_id": usd, "monto": 5, "categoria_id": cat(client, "Salario")},
+        "/api/transactions",
+        json={"type": "expense", "date": "2026-01-01", "account_id": usd, "amount": 5, "category_id": cat(client, "Salary")},
     )
     assert r.status_code == 422
     r = client.post(
-        "/api/movimientos",
-        json={"tipo": "transferencia", "fecha": "2026-01-01", "cuenta_id": usd, "cuenta_destino_id": usd, "monto": 5},
+        "/api/transactions",
+        json={"type": "transfer", "date": "2026-01-01", "account_id": usd, "destination_account_id": usd, "amount": 5},
     )
     assert r.status_code == 422
 
 
-def test_ajuste_de_saldo_no_cuenta_como_gasto(client):
-    usd = cuenta(client, "USD", "USD", 100)
-    r = client.post(f"/api/cuentas/{usd}/ajustar", json={"saldo_real": 80})
-    assert r.status_code == 200 and r.json()["tipo"] == "gasto"
-    assert client.get("/api/cuentas").json()[0]["saldo"] == 80
-    assert client.get("/api/analisis/resumen").json()["gastos_mes"] == 0
+def test_balance_adjustment_does_not_count_as_expense(client):
+    usd = account(client, "USD", "USD", 100)
+    r = client.post(f"/api/accounts/{usd}/adjust", json={"actual_balance": 80})
+    assert r.status_code == 200 and r.json()["type"] == "expense"
+    assert client.get("/api/accounts").json()[0]["balance"] == 80
+    assert client.get("/api/analysis/summary").json()["month_expenses"] == 0
 
 
-def test_proyeccion_y_presupuesto(client):
-    usd = cuenta(client, "USD", "USD", 1000)
-    comida, salario = cat(client, "Comida"), cat(client, "Salario")
-    hoy = date(2026, 6, 10)
-    # 3 meses previos: 300 de gasto y 500 de ingreso cada uno
+def test_projection_and_budget(client):
+    usd = account(client, "USD", "USD", 1000)
+    food, salary = cat(client, "Food"), cat(client, "Salary")
+    today = dt.date(2026, 6, 10)
+    # 3 previous months: 300 of expenses and 500 of income each
     for m in (3, 4, 5):
-        mov(client, tipo="gasto", fecha=f"2026-0{m}-15", cuenta_id=usd, monto=300, categoria_id=comida)
-        mov(client, tipo="ingreso", fecha=f"2026-0{m}-01", cuenta_id=usd, monto=500, categoria_id=salario)
-    # Mes actual: 200 en 10 días -> ritmo 20/día -> 600 en 30 días
-    mov(client, tipo="gasto", fecha="2026-06-05", cuenta_id=usd, monto=200, categoria_id=comida)
-    client.put("/api/presupuestos", json={"categoria_id": comida, "monto_mensual": 400})
+        txn(client, type="expense", date=f"2026-0{m}-15", account_id=usd, amount=300, category_id=food)
+        txn(client, type="income", date=f"2026-0{m}-01", account_id=usd, amount=500, category_id=salary)
+    # Current month: 200 in 10 days -> pace 20/day -> 600 in 30 days
+    txn(client, type="expense", date="2026-06-05", account_id=usd, amount=200, category_id=food)
+    client.put("/api/budgets", json={"category_id": food, "monthly_amount": 400})
 
-    p = client.get("/api/analisis/proyeccion", params={"hoy": hoy.isoformat()}).json()
-    assert p["proyeccion_fin_mes"] == pytest.approx(600)
-    assert p["gasto_promedio_3m"] == pytest.approx(300)
-    assert p["ahorro_mensual_esperado"] == pytest.approx(200)
-    assert p["patrimonio_actual"] == pytest.approx(1400)
-    assert p["serie_patrimonio"][12]["patrimonio"] == pytest.approx(1400 + 200 * 12)
-    textos = " ".join(a["texto"] for a in p["alertas"])
-    assert "100% más" in textos
-    assert "presupuesto de Comida" in textos
+    p = client.get("/api/analysis/projection", params={"today": today.isoformat()}).json()
+    assert p["projected_month_end"] == pytest.approx(600)
+    assert p["avg_expenses_3m"] == pytest.approx(300)
+    assert p["expected_monthly_savings"] == pytest.approx(200)
+    assert p["current_net_worth"] == pytest.approx(1400)
+    assert p["net_worth_series"][12]["net_worth"] == pytest.approx(1400 + 200 * 12)
+    texts = " ".join(a["text"] for a in p["alerts"])
+    assert "100% more" in texts
+    assert "budget for Food" in texts
 
 
-def test_recurrente_registrar(client):
-    usd = cuenta(client, "USD", "USD", 100)
-    hoy = date.today()
+def test_record_recurring(client):
+    usd = account(client, "USD", "USD", 100)
+    today = dt.date.today()
     r = client.post(
-        "/api/recurrentes",
-        json={"nombre": "Internet", "tipo": "gasto", "cuenta_id": usd, "categoria_id": cat(client, "Comunicaciones"),
-              "monto": 15, "frecuencia": "mensual", "proxima_fecha": hoy.isoformat()},
+        "/api/recurring",
+        json={"name": "Internet", "type": "expense", "account_id": usd, "category_id": cat(client, "Communications"),
+              "amount": 15, "frequency": "monthly", "next_date": today.isoformat()},
     ).json()
-    assert [x["id"] for x in client.get("/api/recurrentes/pendientes").json()] == [r["id"]]
-    m = client.post(f"/api/recurrentes/{r['id']}/registrar", json={}).json()
-    assert m["monto"] == 15 and m["recurrente_id"] == r["id"]
-    assert client.get("/api/recurrentes/pendientes").json() == []
-    assert client.get("/api/cuentas").json()[0]["saldo"] == 85
+    assert [x["id"] for x in client.get("/api/recurring/pending").json()] == [r["id"]]
+    m = client.post(f"/api/recurring/{r['id']}/record", json={}).json()
+    assert m["amount"] == 15 and m["recurring_id"] == r["id"]
+    assert client.get("/api/recurring/pending").json() == []
+    assert client.get("/api/accounts").json()[0]["balance"] == 85
 
 
-def test_exportar_importar(client):
-    usd = cuenta(client, "USD", "USD", 100)
-    mov(client, tipo="gasto", fecha="2026-03-01", cuenta_id=usd, monto=12.34, categoria_id=cat(client, "Comida"))
-    backup = client.get("/api/datos/exportar").json()
-    client.delete("/api/datos/todo")
-    assert client.get("/api/cuentas").json() == []
-    assert client.post("/api/datos/importar", json=backup).status_code == 200
-    assert client.get("/api/cuentas").json()[0]["saldo"] == pytest.approx(87.66)
-    assert client.get("/api/datos/movimientos.csv").status_code == 200
+def test_export_import(client):
+    usd = account(client, "USD", "USD", 100)
+    txn(client, type="expense", date="2026-03-01", account_id=usd, amount=12.34, category_id=cat(client, "Food"))
+    backup = client.get("/api/data/export").json()
+    client.delete("/api/data/all")
+    assert client.get("/api/accounts").json() == []
+    assert client.post("/api/data/import", json=backup).status_code == 200
+    assert client.get("/api/accounts").json()[0]["balance"] == pytest.approx(87.66)
+    assert client.get("/api/data/transactions.csv").status_code == 200
+
+
+def test_import_backup_made_before_the_english_rename(client):
+    old = {
+        "version": 1,
+        "exportado_en": "2026-03-01T10:00:00",
+        "config": [{"clave": "moneda_base", "valor": "USD"}],
+        "monedas": [{"codigo": "USD", "nombre": "Dólar estadounidense", "simbolo": "$"}],
+        "tasas_cambio": [],
+        "cuentas": [{"id": 1, "nombre": "Efectivo", "tipo": "efectivo", "moneda_codigo": "USD", "saldo_inicial": "100",
+                     "color": "#3d6df2", "incluir_en_total": True, "archivada": False, "orden": 0,
+                     "creada_en": "2026-01-01T00:00:00"}],
+        "categorias": [{"id": 1, "nombre": "Comida", "tipo": "gasto", "color": "#f2994a", "icono": "",
+                        "excluir_de_analisis": False, "archivada": False}],
+        "recurrentes": [],
+        "movimientos": [{"id": 1, "tipo": "gasto", "fecha": "2026-03-01", "cuenta_id": 1, "monto": "12.34", "categoria_id": 1,
+                         "cuenta_destino_id": None, "monto_destino": None, "nota": "", "recurrente_id": None,
+                         "creado_en": "2026-03-01T00:00:00"}],
+        "presupuestos": [],
+    }
+    assert client.post("/api/data/import", json=old).status_code == 200
+    account = client.get("/api/accounts").json()[0]
+    assert account["name"] == "Efectivo" and account["type"] == "cash"
+    assert account["balance"] == pytest.approx(87.66)
+    assert client.get("/api/categories").json()[0]["name"] == "Food"

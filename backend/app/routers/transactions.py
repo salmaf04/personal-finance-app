@@ -1,4 +1,4 @@
-from datetime import date
+import datetime as dt
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -6,114 +6,114 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import Categoria, Cuenta, Movimiento
-from ..schemas import MovimientoIn, MovimientoOut, MovimientosPage
-from ..services.converter import Conversor
-from ..services.finance import monedas_por_cuenta, valor_base
+from ..models import Account, Category, Transaction
+from ..schemas import TransactionIn, TransactionOut, TransactionsPage
+from ..services.converter import Converter
+from ..services.finance import base_value, currencies_by_account
 
-router = APIRouter(prefix="/movimientos", tags=["movimientos"])
+router = APIRouter(prefix="/transactions", tags=["transactions"])
 
 
-def _validar(db: Session, data: MovimientoIn) -> None:
-    origen = db.get(Cuenta, data.cuenta_id)
-    if not origen:
-        raise HTTPException(422, "Cuenta no encontrada")
-    if data.tipo == "transferencia":
-        destino = db.get(Cuenta, data.cuenta_destino_id)
-        if not destino:
-            raise HTTPException(422, "Cuenta destino no encontrada")
-        if data.monto_destino is None:
-            if destino.moneda_codigo != origen.moneda_codigo:
-                conv = Conversor(db)
-                data.monto_destino = conv.convertir(
-                    data.monto, origen.moneda_codigo, destino.moneda_codigo, data.fecha
+def _validar(db: Session, data: TransactionIn) -> None:
+    source = db.get(Account, data.account_id)
+    if not source:
+        raise HTTPException(422, "Account not found")
+    if data.type == "transfer":
+        destination = db.get(Account, data.destination_account_id)
+        if not destination:
+            raise HTTPException(422, "Destination account not found")
+        if data.destination_amount is None:
+            if destination.currency_code != source.currency_code:
+                conv = Converter(db)
+                data.destination_amount = conv.convert(
+                    data.amount, source.currency_code, destination.currency_code, data.date
                 ).quantize(Decimal("0.01"))
             else:
-                data.monto_destino = data.monto
+                data.destination_amount = data.amount
     else:
-        cat = db.get(Categoria, data.categoria_id)
+        cat = db.get(Category, data.category_id)
         if not cat:
-            raise HTTPException(422, "Categoría no encontrada")
-        if cat.tipo != data.tipo:
-            raise HTTPException(422, f"La categoría «{cat.nombre}» es de tipo {cat.tipo}")
+            raise HTTPException(422, "Category not found")
+        if cat.type != data.type:
+            raise HTTPException(422, f"Category '{cat.name}' is of type {cat.type}")
 
 
-def _out(m: Movimiento, conv: Conversor, monedas: dict[int, str]) -> MovimientoOut:
-    o = MovimientoOut.model_validate(m)
-    o.valor_base = valor_base(m, conv, monedas)
+def _out(m: Transaction, conv: Converter, currencies: dict[int, str]) -> TransactionOut:
+    o = TransactionOut.model_validate(m)
+    o.base_value = base_value(m, conv, currencies)
     return o
 
 
-@router.get("", response_model=MovimientosPage)
-def listar(
-    desde: date | None = None,
-    hasta: date | None = None,
-    cuenta_id: int | None = None,
-    categoria_id: int | None = None,
-    tipo: str | None = None,
+@router.get("", response_model=TransactionsPage)
+def list_all(
+    since: dt.date | None = None,
+    until: dt.date | None = None,
+    account_id: int | None = None,
+    category_id: int | None = None,
+    type: str | None = None,
     q: str | None = None,
     limit: int = Query(100, le=1000),
     offset: int = 0,
     db: Session = Depends(get_db),
 ):
-    filtros = []
-    if desde:
-        filtros.append(Movimiento.fecha >= desde)
-    if hasta:
-        filtros.append(Movimiento.fecha <= hasta)
-    if cuenta_id:
-        filtros.append(or_(Movimiento.cuenta_id == cuenta_id, Movimiento.cuenta_destino_id == cuenta_id))
-    if categoria_id:
-        filtros.append(Movimiento.categoria_id == categoria_id)
-    if tipo:
-        filtros.append(Movimiento.tipo == tipo)
+    filters = []
+    if since:
+        filters.append(Transaction.date >= since)
+    if until:
+        filters.append(Transaction.date <= until)
+    if account_id:
+        filters.append(or_(Transaction.account_id == account_id, Transaction.destination_account_id == account_id))
+    if category_id:
+        filters.append(Transaction.category_id == category_id)
+    if type:
+        filters.append(Transaction.type == type)
     if q:
-        filtros.append(Movimiento.nota.ilike(f"%{q}%"))
+        filters.append(Transaction.note.ilike(f"%{q}%"))
 
-    conv, monedas = Conversor(db), monedas_por_cuenta(db)
-    todos = db.scalars(select(Movimiento).where(*filtros)).all()
-    ing = sum((valor_base(m, conv, monedas) for m in todos if m.tipo == "ingreso"), Decimal(0))
-    gas = sum((valor_base(m, conv, monedas) for m in todos if m.tipo == "gasto"), Decimal(0))
+    conv, currencies = Converter(db), currencies_by_account(db)
+    all_txns = db.scalars(select(Transaction).where(*filters)).all()
+    income_total = sum((base_value(m, conv, currencies) for m in all_txns if m.type == "income"), Decimal(0))
+    expense_total = sum((base_value(m, conv, currencies) for m in all_txns if m.type == "expense"), Decimal(0))
 
     items = db.scalars(
-        select(Movimiento)
-        .where(*filtros)
-        .order_by(Movimiento.fecha.desc(), Movimiento.id.desc())
+        select(Transaction)
+        .where(*filters)
+        .order_by(Transaction.date.desc(), Transaction.id.desc())
         .limit(limit)
         .offset(offset)
     ).all()
-    total = db.scalar(select(func.count()).select_from(Movimiento).where(*filtros))
-    return MovimientosPage(
-        items=[_out(m, conv, monedas) for m in items], total=total, total_ingresos_base=ing, total_gastos_base=gas
+    total = db.scalar(select(func.count()).select_from(Transaction).where(*filters))
+    return TransactionsPage(
+        items=[_out(m, conv, currencies) for m in items], total=total, total_income_base=income_total, total_expenses_base=expense_total
     )
 
 
-@router.post("", response_model=MovimientoOut, status_code=201)
-def crear(data: MovimientoIn, db: Session = Depends(get_db)):
+@router.post("", response_model=TransactionOut, status_code=201)
+def create(data: TransactionIn, db: Session = Depends(get_db)):
     _validar(db, data)
-    m = Movimiento(**data.model_dump())
+    m = Transaction(**data.model_dump())
     db.add(m)
     db.commit()
     db.refresh(m)
-    return _out(m, Conversor(db), monedas_por_cuenta(db))
+    return _out(m, Converter(db), currencies_by_account(db))
 
 
-@router.put("/{mov_id}", response_model=MovimientoOut)
-def editar(mov_id: int, data: MovimientoIn, db: Session = Depends(get_db)):
-    m = db.get(Movimiento, mov_id)
+@router.put("/{txn_id}", response_model=TransactionOut)
+def edit(txn_id: int, data: TransactionIn, db: Session = Depends(get_db)):
+    m = db.get(Transaction, txn_id)
     if not m:
-        raise HTTPException(404, "Movimiento no encontrado")
+        raise HTTPException(404, "Transaction not found")
     _validar(db, data)
     for k, v in data.model_dump().items():
         setattr(m, k, v)
     db.commit()
-    return _out(m, Conversor(db), monedas_por_cuenta(db))
+    return _out(m, Converter(db), currencies_by_account(db))
 
 
-@router.delete("/{mov_id}", status_code=204)
-def borrar(mov_id: int, db: Session = Depends(get_db)):
-    m = db.get(Movimiento, mov_id)
+@router.delete("/{txn_id}", status_code=204)
+def remove(txn_id: int, db: Session = Depends(get_db)):
+    m = db.get(Transaction, txn_id)
     if not m:
-        raise HTTPException(404, "Movimiento no encontrado")
+        raise HTTPException(404, "Transaction not found")
     db.delete(m)
     db.commit()

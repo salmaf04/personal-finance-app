@@ -1,158 +1,158 @@
-"""Presupuestos por categoría y movimientos recurrentes."""
+"""Budgets by category and recurring transactions."""
 
-from datetime import date
+import datetime as dt
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import Categoria, Cuenta, Movimiento, Presupuesto, Recurrente
+from ..models import Account, Budget, Category, Recurring, Transaction
 from ..schemas import (
-    MovimientoOut,
-    PresupuestoEstado,
-    PresupuestoIn,
-    PresupuestoOut,
-    RecurrenteIn,
-    RecurrenteOut,
-    RegistrarRecurrenteIn,
+    TransactionOut,
+    BudgetStatus,
+    BudgetIn,
+    BudgetOut,
+    RecurringIn,
+    RecurringOut,
+    RecordRecurringIn,
 )
-from ..services.dates import parse_mes, siguiente_fecha
-from ..services.finance import Analizador
+from ..services.dates import advance_date, parse_month
+from ..services.finance import Analyzer
 
-router = APIRouter(tags=["planificacion"])
-
-
-# ---------------------------------------------------------------- presupuestos
-@router.get("/presupuestos", response_model=list[PresupuestoOut])
-def listar_presupuestos(db: Session = Depends(get_db)):
-    return db.scalars(select(Presupuesto)).all()
+router = APIRouter(tags=["planning"])
 
 
-@router.get("/presupuestos/estado", response_model=list[PresupuestoEstado])
-def estado_presupuestos(mes: str | None = None, db: Session = Depends(get_db)):
-    a = Analizador(db)
-    primero = parse_mes(mes) if mes else a.hoy.replace(day=1)
-    return a.presupuestos_estado(primero)
+# ---------------------------------------------------------------- budgets
+@router.get("/budgets", response_model=list[BudgetOut])
+def list_budgets(db: Session = Depends(get_db)):
+    return db.scalars(select(Budget)).all()
 
 
-@router.put("/presupuestos", response_model=PresupuestoOut)
-def guardar_presupuesto(data: PresupuestoIn, db: Session = Depends(get_db)):
-    """Crea o actualiza el presupuesto de una categoría de gasto."""
-    cat = db.get(Categoria, data.categoria_id)
-    if not cat or cat.tipo != "gasto":
-        raise HTTPException(422, "Elige una categoría de gasto")
-    p = db.scalar(select(Presupuesto).where(Presupuesto.categoria_id == data.categoria_id))
+@router.get("/budgets/status", response_model=list[BudgetStatus])
+def budget_status(month: str | None = None, db: Session = Depends(get_db)):
+    a = Analyzer(db)
+    first = parse_month(month) if month else a.today.replace(day=1)
+    return a.budget_statuses(first)
+
+
+@router.put("/budgets", response_model=BudgetOut)
+def save_budget(data: BudgetIn, db: Session = Depends(get_db)):
+    """Creates or updates the budget for an expense category."""
+    cat = db.get(Category, data.category_id)
+    if not cat or cat.type != "expense":
+        raise HTTPException(422, "Choose an expense category")
+    p = db.scalar(select(Budget).where(Budget.category_id == data.category_id))
     if p:
-        p.monto_mensual = data.monto_mensual
+        p.monthly_amount = data.monthly_amount
     else:
-        p = Presupuesto(**data.model_dump())
+        p = Budget(**data.model_dump())
         db.add(p)
     db.commit()
     db.refresh(p)
     return p
 
 
-@router.delete("/presupuestos/{pid}", status_code=204)
-def borrar_presupuesto(pid: int, db: Session = Depends(get_db)):
-    p = db.get(Presupuesto, pid)
+@router.delete("/budgets/{budget_id}", status_code=204)
+def remove_budget(budget_id: int, db: Session = Depends(get_db)):
+    p = db.get(Budget, budget_id)
     if not p:
-        raise HTTPException(404, "Presupuesto no encontrado")
+        raise HTTPException(404, "Budget not found")
     db.delete(p)
     db.commit()
 
 
-# ---------------------------------------------------------------- recurrentes
-def _rec_out(r: Recurrente, a: Analizador) -> RecurrenteOut:
-    o = RecurrenteOut.model_validate(r)
-    o.monto_mensual_base = a.recurrente_mensual_base(r)
+# ---------------------------------------------------------------- recurring
+def _rec_out(r: Recurring, a: Analyzer) -> RecurringOut:
+    o = RecurringOut.model_validate(r)
+    o.base_monthly_amount = a.recurring_monthly_base(r)
     return o
 
 
-def _validar_rec(db: Session, data: RecurrenteIn) -> None:
-    if not db.get(Cuenta, data.cuenta_id):
-        raise HTTPException(422, "Cuenta no encontrada")
-    cat = db.get(Categoria, data.categoria_id)
-    if not cat or cat.tipo != data.tipo:
-        raise HTTPException(422, "La categoría no coincide con el tipo")
+def _validar_rec(db: Session, data: RecurringIn) -> None:
+    if not db.get(Account, data.account_id):
+        raise HTTPException(422, "Account not found")
+    cat = db.get(Category, data.category_id)
+    if not cat or cat.type != data.type:
+        raise HTTPException(422, "The category does not match the type")
 
 
-def _get_rec(db: Session, rid: int) -> Recurrente:
-    r = db.get(Recurrente, rid)
+def _get_rec(db: Session, recurring_id: int) -> Recurring:
+    r = db.get(Recurring, recurring_id)
     if not r:
-        raise HTTPException(404, "Recurrente no encontrado")
+        raise HTTPException(404, "Recurring item not found")
     return r
 
 
-@router.get("/recurrentes", response_model=list[RecurrenteOut])
-def listar_recurrentes(db: Session = Depends(get_db)):
-    a = Analizador(db)
-    rs = db.scalars(select(Recurrente).order_by(Recurrente.activo.desc(), Recurrente.proxima_fecha)).all()
+@router.get("/recurring", response_model=list[RecurringOut])
+def list_recurring(db: Session = Depends(get_db)):
+    a = Analyzer(db)
+    rs = db.scalars(select(Recurring).order_by(Recurring.active.desc(), Recurring.next_date)).all()
     return [_rec_out(r, a) for r in rs]
 
 
-@router.get("/recurrentes/pendientes", response_model=list[RecurrenteOut])
-def pendientes(db: Session = Depends(get_db)):
-    """Recurrentes activos cuya próxima fecha ya llegó y aún no se han registrado."""
-    a = Analizador(db)
+@router.get("/recurring/pending", response_model=list[RecurringOut])
+def pending(db: Session = Depends(get_db)):
+    """Active recurring items whose next date has arrived and haven't been recorded yet."""
+    a = Analyzer(db)
     rs = db.scalars(
-        select(Recurrente)
-        .where(Recurrente.activo.is_(True), Recurrente.proxima_fecha <= date.today())
-        .order_by(Recurrente.proxima_fecha)
+        select(Recurring)
+        .where(Recurring.active.is_(True), Recurring.next_date <= dt.date.today())
+        .order_by(Recurring.next_date)
     ).all()
     return [_rec_out(r, a) for r in rs]
 
 
-@router.post("/recurrentes", response_model=RecurrenteOut, status_code=201)
-def crear_recurrente(data: RecurrenteIn, db: Session = Depends(get_db)):
+@router.post("/recurring", response_model=RecurringOut, status_code=201)
+def create_recurring(data: RecurringIn, db: Session = Depends(get_db)):
     _validar_rec(db, data)
-    r = Recurrente(**data.model_dump())
+    r = Recurring(**data.model_dump())
     db.add(r)
     db.commit()
     db.refresh(r)
-    return _rec_out(r, Analizador(db))
+    return _rec_out(r, Analyzer(db))
 
 
-@router.put("/recurrentes/{rid}", response_model=RecurrenteOut)
-def editar_recurrente(rid: int, data: RecurrenteIn, db: Session = Depends(get_db)):
-    r = _get_rec(db, rid)
+@router.put("/recurring/{recurring_id}", response_model=RecurringOut)
+def edit_recurring(recurring_id: int, data: RecurringIn, db: Session = Depends(get_db)):
+    r = _get_rec(db, recurring_id)
     _validar_rec(db, data)
     for k, v in data.model_dump().items():
         setattr(r, k, v)
     db.commit()
-    return _rec_out(r, Analizador(db))
+    return _rec_out(r, Analyzer(db))
 
 
-@router.delete("/recurrentes/{rid}", status_code=204)
-def borrar_recurrente(rid: int, db: Session = Depends(get_db)):
-    db.delete(_get_rec(db, rid))
+@router.delete("/recurring/{recurring_id}", status_code=204)
+def remove_recurring(recurring_id: int, db: Session = Depends(get_db)):
+    db.delete(_get_rec(db, recurring_id))
     db.commit()
 
 
-@router.post("/recurrentes/{rid}/registrar", response_model=MovimientoOut)
-def registrar(rid: int, data: RegistrarRecurrenteIn, db: Session = Depends(get_db)):
-    """Registra la ocurrencia pendiente como movimiento real y avanza la próxima fecha."""
-    r = _get_rec(db, rid)
-    m = Movimiento(
-        tipo=r.tipo,
-        fecha=data.fecha or r.proxima_fecha,
-        cuenta_id=r.cuenta_id,
-        categoria_id=r.categoria_id,
-        monto=data.monto or r.monto,
-        nota=r.nombre,
-        recurrente_id=r.id,
+@router.post("/recurring/{recurring_id}/record", response_model=TransactionOut)
+def record(recurring_id: int, data: RecordRecurringIn, db: Session = Depends(get_db)):
+    """Records the pending occurrence as a real transaction and advances the next date."""
+    r = _get_rec(db, recurring_id)
+    m = Transaction(
+        type=r.type,
+        date=data.date or r.next_date,
+        account_id=r.account_id,
+        category_id=r.category_id,
+        amount=data.amount or r.amount,
+        note=r.name,
+        recurring_id=r.id,
     )
     db.add(m)
-    r.proxima_fecha = siguiente_fecha(r.proxima_fecha, r.frecuencia)
+    r.next_date = advance_date(r.next_date, r.frequency)
     db.commit()
     db.refresh(m)
-    return MovimientoOut.model_validate(m)
+    return TransactionOut.model_validate(m)
 
 
-@router.post("/recurrentes/{rid}/saltar", response_model=RecurrenteOut)
-def saltar(rid: int, db: Session = Depends(get_db)):
-    """Omite la ocurrencia pendiente (no se pagó/cobró esta vez)."""
-    r = _get_rec(db, rid)
-    r.proxima_fecha = siguiente_fecha(r.proxima_fecha, r.frecuencia)
+@router.post("/recurring/{recurring_id}/skip", response_model=RecurringOut)
+def skip(recurring_id: int, db: Session = Depends(get_db)):
+    """Skips the pending occurrence (not paid/received this time)."""
+    r = _get_rec(db, recurring_id)
+    r.next_date = advance_date(r.next_date, r.frequency)
     db.commit()
-    return _rec_out(r, Analizador(db))
+    return _rec_out(r, Analyzer(db))

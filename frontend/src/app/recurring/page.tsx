@@ -3,162 +3,162 @@
 import { useState } from "react";
 import { PendingBanner } from "@/components/PendingBanner";
 import { Badge, Button, Card, Empty, ErrorMsg, Field, Input, Loading, Modal, Money, PageHeader, Select } from "@/components/ui";
-import { api, refrescarTodo, useCategorias, useConfig, useCuentas, useRecurrentes } from "@/lib/api";
-import { dinero, fechaCorta, FRECUENCIAS, hoyISO } from "@/lib/format";
-import type { Recurrente, RecurrenteIn } from "@/lib/types";
+import { api, refreshAll, useCategories, useConfig, useAccounts, useRecurring } from "@/lib/api";
+import { formatMoney, shortDate, FREQUENCIES, todayISO } from "@/lib/format";
+import type { Recurring, RecurringIn } from "@/lib/types";
 
-export default function RecurrentesPage() {
-  const { data: recurrentes } = useRecurrentes();
-  const { data: cuentas } = useCuentas();
-  const { data: categorias } = useCategorias();
+export default function RecurringPage() {
+  const { data: recurring } = useRecurring();
+  const { data: accounts } = useAccounts();
+  const { data: categories } = useCategories();
   const { data: config } = useConfig();
-  const [editando, setEditando] = useState<Recurrente | "nuevo" | null>(null);
-  const base = config?.moneda_base ?? "";
+  const [editing, setEditing] = useState<Recurring | "new" | null>(null);
+  const base = config?.base_currency ?? "";
 
-  const gastoMensual = recurrentes?.filter((r) => r.activo && r.tipo === "gasto").reduce((s, r) => s + r.monto_mensual_base, 0) ?? 0;
-  const ingresoMensual = recurrentes?.filter((r) => r.activo && r.tipo === "ingreso").reduce((s, r) => s + r.monto_mensual_base, 0) ?? 0;
+  const expenseMonthly = recurring?.filter((r) => r.active && r.type === "expense").reduce((s, r) => s + r.base_monthly_amount, 0) ?? 0;
+  const incomeMonthly = recurring?.filter((r) => r.active && r.type === "income").reduce((s, r) => s + r.base_monthly_amount, 0) ?? 0;
 
   return (
     <>
-      <PageHeader title="Recurrentes">
-        <Button variant="primary" onClick={() => setEditando("nuevo")}>+ Nuevo recurrente</Button>
+      <PageHeader title="Recurring">
+        <Button variant="primary" onClick={() => setEditing("new")}>+ New recurring item</Button>
       </PageHeader>
       <p className="mb-4 text-sm text-muted">
-        Gastos e ingresos que se repiten: alquiler, internet, salario, una remesa mensual… Cuando llegue la fecha te
-        avisaremos para registrarlos con un clic, y se usan para afinar las proyecciones.
+        Expenses and income that repeat: rent, internet, salary, a monthly remittance… When the date arrives we&apos;ll
+        notify you so you can record them with one click, and they are used to refine projections.
       </p>
       <PendingBanner />
       <div className="mb-5 grid grid-cols-2 gap-3">
-        <Card><div className="text-sm text-muted">Gastos fijos al mes</div><div className="num mt-1 text-xl font-semibold text-neg">{dinero(gastoMensual, base)}</div></Card>
-        <Card><div className="text-sm text-muted">Ingresos fijos al mes</div><div className="num mt-1 text-xl font-semibold text-pos">{dinero(ingresoMensual, base)}</div></Card>
+        <Card><div className="text-sm text-muted">Fixed expenses per month</div><div className="num mt-1 text-xl font-semibold text-neg">{formatMoney(expenseMonthly, base)}</div></Card>
+        <Card><div className="text-sm text-muted">Fixed income per month</div><div className="num mt-1 text-xl font-semibold text-pos">{formatMoney(incomeMonthly, base)}</div></Card>
       </div>
       <Card>
-        {!recurrentes ? (
+        {!recurring ? (
           <Loading />
-        ) : !recurrentes.length ? (
-          <Empty>No tienes movimientos recurrentes.</Empty>
+        ) : !recurring.length ? (
+          <Empty>You have no recurring transactions.</Empty>
         ) : (
-          recurrentes.map((r) => {
-            const c = cuentas?.find((x) => x.id === r.cuenta_id);
-            const cat = categorias?.find((x) => x.id === r.categoria_id);
+          recurring.map((r) => {
+            const c = accounts?.find((x) => x.id === r.account_id);
+            const cat = categories?.find((x) => x.id === r.category_id);
             return (
               <button
                 key={r.id}
-                onClick={() => setEditando(r)}
-                className={`flex w-full cursor-pointer flex-wrap items-center gap-3 border-b border-line px-1 py-3 text-left last:border-0 hover:bg-surface-2 ${r.activo ? "" : "opacity-50"}`}
+                onClick={() => setEditing(r)}
+                className={`flex w-full cursor-pointer flex-wrap items-center gap-3 border-b border-line px-1 py-3 text-left last:border-0 hover:bg-surface-2 ${r.active ? "" : "opacity-50"}`}
               >
-                <span className="text-xl">{cat?.icono || "🔁"}</span>
+                <span className="text-xl">{cat?.icon || "🔁"}</span>
                 <span className="min-w-0 flex-1">
-                  <span className="block font-medium">{r.nombre} {!r.activo && <Badge>Pausado</Badge>}</span>
+                  <span className="block font-medium">{r.name} {!r.active && <Badge>Paused</Badge>}</span>
                   <span className="block text-xs text-muted">
-                    {FRECUENCIAS[r.frecuencia]} · {cat?.nombre} · {c?.nombre} · próximo: {fechaCorta(r.proxima_fecha)}
+                    {FREQUENCIES[r.frequency]} · {cat?.name} · {c?.name} · next: {shortDate(r.next_date)}
                   </span>
                 </span>
-                <Money value={r.monto} moneda={c?.moneda_codigo} signed={r.tipo === "gasto" ? "neg" : "pos"} className="font-semibold" />
+                <Money value={r.amount} currency={c?.currency_code} signed={r.type === "expense" ? "neg" : "pos"} className="font-semibold" />
               </button>
             );
           })
         )}
       </Card>
-      <Modal open={!!editando} onClose={() => setEditando(null)} title={editando === "nuevo" ? "Nuevo recurrente" : "Editar recurrente"}>
-        {editando && <RecurrenteForm r={editando === "nuevo" ? null : editando} onDone={() => setEditando(null)} />}
+      <Modal open={!!editing} onClose={() => setEditing(null)} title={editing === "new" ? "New recurring item" : "Edit recurring item"}>
+        {editing && <RecurringForm r={editing === "new" ? null : editing} onDone={() => setEditing(null)} />}
       </Modal>
     </>
   );
 }
 
-function RecurrenteForm({ r, onDone }: { r: Recurrente | null; onDone: () => void }) {
-  const { data: cuentas = [] } = useCuentas();
-  const { data: categorias = [] } = useCategorias();
-  const [f, setF] = useState<RecurrenteIn>(
+function RecurringForm({ r, onDone }: { r: Recurring | null; onDone: () => void }) {
+  const { data: accounts = [] } = useAccounts();
+  const { data: categories = [] } = useCategories();
+  const [f, setF] = useState<RecurringIn>(
     r ?? {
-      nombre: "",
-      tipo: "gasto",
-      cuenta_id: cuentas.find((c) => !c.archivada)?.id ?? 0,
-      categoria_id: 0,
-      monto: 0,
-      frecuencia: "mensual",
-      proxima_fecha: hoyISO(),
-      activo: true,
-      nota: "",
+      name: "",
+      type: "expense",
+      account_id: accounts.find((c) => !c.archived)?.id ?? 0,
+      category_id: 0,
+      amount: 0,
+      frequency: "monthly",
+      next_date: todayISO(),
+      active: true,
+      note: "",
     },
   );
   const [error, setError] = useState<unknown>(null);
-  const set = <K extends keyof RecurrenteIn>(k: K, v: RecurrenteIn[K]) => setF((x) => ({ ...x, [k]: v }));
-  const cats = categorias.filter((c) => c.tipo === f.tipo && !c.archivada);
-  const catEf = cats.some((c) => c.id === f.categoria_id) ? f.categoria_id : (cats[0]?.id ?? 0);
-  const cuentaEf = f.cuenta_id || cuentas[0]?.id || 0;
-  const moneda = cuentas.find((c) => c.id === cuentaEf)?.moneda_codigo;
+  const set = <K extends keyof RecurringIn>(k: K, v: RecurringIn[K]) => setF((x) => ({ ...x, [k]: v }));
+  const cats = categories.filter((c) => c.type === f.type && !c.archived);
+  const catEffective = cats.some((c) => c.id === f.category_id) ? f.category_id : (cats[0]?.id ?? 0);
+  const accountEffective = f.account_id || accounts[0]?.id || 0;
+  const currency = accounts.find((c) => c.id === accountEffective)?.currency_code;
 
-  async function guardar(e: React.FormEvent) {
+  async function save(e: React.FormEvent) {
     e.preventDefault();
-    const body = { ...f, categoria_id: catEf, cuenta_id: cuentaEf };
+    const body = { ...f, category_id: catEffective, account_id: accountEffective };
     try {
-      if (r) await api(`/recurrentes/${r.id}`, { method: "PUT", json: body });
-      else await api("/recurrentes", { method: "POST", json: body });
-      await refrescarTodo();
+      if (r) await api(`/recurring/${r.id}`, { method: "PUT", json: body });
+      else await api("/recurring", { method: "POST", json: body });
+      await refreshAll();
       onDone();
     } catch (err) {
       setError(err);
     }
   }
-  async function borrar() {
-    if (!r || !confirm("¿Borrar este recurrente? Los movimientos ya registrados se conservan.")) return;
-    await api(`/recurrentes/${r.id}`, { method: "DELETE" });
-    await refrescarTodo();
+  async function remove() {
+    if (!r || !confirm("Delete this recurring item? Transactions already recorded are kept.")) return;
+    await api(`/recurring/${r.id}`, { method: "DELETE" });
+    await refreshAll();
     onDone();
   }
 
   return (
-    <form onSubmit={guardar} className="flex flex-col gap-3">
+    <form onSubmit={save} className="flex flex-col gap-3">
       <div className="grid grid-cols-2 overflow-hidden rounded-lg border border-line text-sm">
-        {(["gasto", "ingreso"] as const).map((t) => (
+        {(["expense", "income"] as const).map((t) => (
           <button
             type="button"
             key={t}
-            onClick={() => set("tipo", t)}
-            className={`cursor-pointer py-2 font-medium ${f.tipo === t ? (t === "gasto" ? "bg-neg text-white" : "bg-pos text-white") : "text-muted"}`}
+            onClick={() => set("type", t)}
+            className={`cursor-pointer py-2 font-medium ${f.type === t ? (t === "expense" ? "bg-neg text-white" : "bg-pos text-white") : "text-muted"}`}
           >
-            {t === "gasto" ? "Gasto" : "Ingreso"}
+            {t === "expense" ? "Expense" : "Income"}
           </button>
         ))}
       </div>
-      <Field label="Nombre">
-        <Input required autoFocus value={f.nombre} onChange={(e) => set("nombre", e.target.value)} placeholder="Ej: Internet, Alquiler, Salario" />
+      <Field label="Name">
+        <Input required autoFocus value={f.name} onChange={(e) => set("name", e.target.value)} placeholder="E.g. Internet, Rent, Salary" />
       </Field>
       <div className="grid grid-cols-2 gap-3">
-        <Field label={`Monto${moneda ? ` (${moneda})` : ""}`}>
-          <Input type="number" step="0.01" min="0.01" required value={f.monto || ""} onChange={(e) => set("monto", Number(e.target.value))} />
+        <Field label={`Amount${currency ? ` (${currency})` : ""}`}>
+          <Input type="number" step="0.01" min="0.01" required value={f.amount || ""} onChange={(e) => set("amount", Number(e.target.value))} />
         </Field>
-        <Field label="Frecuencia">
-          <Select value={f.frecuencia} onChange={(e) => set("frecuencia", e.target.value as RecurrenteIn["frecuencia"])}>
-            {Object.entries(FRECUENCIAS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        <Field label="Frequency">
+          <Select value={f.frequency} onChange={(e) => set("frequency", e.target.value as RecurringIn["frequency"])}>
+            {Object.entries(FREQUENCIES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </Select>
         </Field>
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Cuenta">
-          <Select value={cuentaEf} onChange={(e) => set("cuenta_id", Number(e.target.value))}>
-            {cuentas.filter((c) => !c.archivada || c.id === f.cuenta_id).map((c) => <option key={c.id} value={c.id}>{c.nombre} ({c.moneda_codigo})</option>)}
+        <Field label="Account">
+          <Select value={accountEffective} onChange={(e) => set("account_id", Number(e.target.value))}>
+            {accounts.filter((c) => !c.archived || c.id === f.account_id).map((c) => <option key={c.id} value={c.id}>{c.name} ({c.currency_code})</option>)}
           </Select>
         </Field>
-        <Field label="Categoría">
-          <Select value={catEf} onChange={(e) => set("categoria_id", Number(e.target.value))}>
-            {cats.map((c) => <option key={c.id} value={c.id}>{c.icono} {c.nombre}</option>)}
+        <Field label="Category">
+          <Select value={catEffective} onChange={(e) => set("category_id", Number(e.target.value))}>
+            {cats.map((c) => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}
           </Select>
         </Field>
       </div>
-      <Field label="Próxima fecha">
-        <Input type="date" required value={f.proxima_fecha} onChange={(e) => set("proxima_fecha", e.target.value)} />
+      <Field label="Next date">
+        <Input type="date" required value={f.next_date} onChange={(e) => set("next_date", e.target.value)} />
       </Field>
       <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={f.activo} onChange={(e) => set("activo", e.target.checked)} /> Activo
+        <input type="checkbox" checked={f.active} onChange={(e) => set("active", e.target.checked)} /> Active
       </label>
       <ErrorMsg error={error} />
       <div className="flex gap-2">
-        <Button type="submit" variant="primary">Guardar</Button>
-        <Button type="button" onClick={onDone}>Cancelar</Button>
-        {r && <Button type="button" variant="danger" className="ml-auto" onClick={borrar}>Borrar</Button>}
+        <Button type="submit" variant="primary">Save</Button>
+        <Button type="button" onClick={onDone}>Cancel</Button>
+        {r && <Button type="button" variant="danger" className="ml-auto" onClick={remove}>Delete</Button>}
       </div>
     </form>
   );

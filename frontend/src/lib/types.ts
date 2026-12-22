@@ -1,185 +1,185 @@
-export type TipoCuenta = "efectivo" | "banco" | "tarjeta" | "ahorro" | "inversion" | "otro";
-export type TipoCategoria = "gasto" | "ingreso";
-export type TipoMovimiento = "gasto" | "ingreso" | "transferencia";
-export type Frecuencia = "semanal" | "quincenal" | "mensual" | "anual";
+export type AccountType = "cash" | "bank" | "card" | "savings" | "investment" | "other";
+export type CategoryType = "expense" | "income";
+export type TransactionType = "expense" | "income" | "transfer";
+export type Frequency = "weekly" | "biweekly" | "monthly" | "yearly";
 
-export interface Moneda {
-  codigo: string;
-  nombre: string;
-  simbolo: string;
-  es_base: boolean;
-  tasa_actual: number;
-  fecha_tasa: string | null;
+export interface Currency {
+  code: string;
+  name: string;
+  symbol: string;
+  is_base: boolean;
+  current_rate: number;
+  rate_date: string | null;
 }
 
-export interface Tasa {
+export interface Rate {
   id: number;
-  moneda_codigo: string;
-  fecha: string;
-  tasa: number;
+  currency_code: string;
+  date: string;
+  rate: number;
 }
 
-export interface Cuenta {
+export interface Account {
   id: number;
-  nombre: string;
-  tipo: TipoCuenta;
-  moneda_codigo: string;
-  saldo_inicial: number;
+  name: string;
+  type: AccountType;
+  currency_code: string;
+  initial_balance: number;
   color: string;
-  incluir_en_total: boolean;
-  archivada: boolean;
-  orden: number;
-  saldo: number;
-  saldo_base: number;
-  num_movimientos: number;
+  include_in_total: boolean;
+  archived: boolean;
+  sort_order: number;
+  balance: number;
+  base_balance: number;
+  transaction_count: number;
 }
-export type CuentaIn = Omit<Cuenta, "id" | "saldo" | "saldo_base" | "num_movimientos">;
+export type AccountIn = Omit<Account, "id" | "balance" | "base_balance" | "transaction_count">;
 
-export interface Categoria {
+export interface Category {
   id: number;
-  nombre: string;
-  tipo: TipoCategoria;
+  name: string;
+  type: CategoryType;
   color: string;
-  icono: string;
-  excluir_de_analisis: boolean;
-  archivada: boolean;
+  icon: string;
+  exclude_from_analysis: boolean;
+  archived: boolean;
 }
-export type CategoriaIn = Omit<Categoria, "id">;
+export type CategoryIn = Omit<Category, "id">;
 
-export interface Movimiento {
+export interface Transaction {
   id: number;
-  tipo: TipoMovimiento;
-  fecha: string;
-  cuenta_id: number;
-  monto: number;
-  categoria_id: number | null;
-  cuenta_destino_id: number | null;
-  monto_destino: number | null;
-  nota: string;
-  recurrente_id: number | null;
-  valor_base: number;
+  type: TransactionType;
+  date: string;
+  account_id: number;
+  amount: number;
+  category_id: number | null;
+  destination_account_id: number | null;
+  destination_amount: number | null;
+  note: string;
+  recurring_id: number | null;
+  base_value: number;
 }
-export interface MovimientoIn {
-  tipo: TipoMovimiento;
-  fecha: string;
-  cuenta_id: number;
-  monto: number;
-  categoria_id?: number | null;
-  cuenta_destino_id?: number | null;
-  monto_destino?: number | null;
-  nota: string;
+export interface TransactionIn {
+  type: TransactionType;
+  date: string;
+  account_id: number;
+  amount: number;
+  category_id?: number | null;
+  destination_account_id?: number | null;
+  destination_amount?: number | null;
+  note: string;
 }
-export interface MovimientosPage {
-  items: Movimiento[];
+export interface TransactionsPage {
+  items: Transaction[];
   total: number;
-  total_ingresos_base: number;
-  total_gastos_base: number;
+  total_income_base: number;
+  total_expenses_base: number;
 }
 
-export interface PresupuestoEstado {
+export interface BudgetStatus {
   id: number;
-  categoria_id: number;
-  categoria: string;
+  category_id: number;
+  category: string;
   color: string;
-  limite: number;
-  gastado: number;
-  proyectado: number;
-  porcentaje: number;
-  estado: "ok" | "cerca" | "excedido" | "en_camino_a_exceder";
+  limit: number;
+  spent: number;
+  projected: number;
+  percentage: number;
+  status: "ok" | "near_limit" | "exceeded" | "on_track_to_exceed";
 }
 
-export interface Recurrente {
+export interface Recurring {
   id: number;
-  nombre: string;
-  tipo: TipoCategoria;
-  cuenta_id: number;
-  categoria_id: number;
-  monto: number;
-  frecuencia: Frecuencia;
-  proxima_fecha: string;
-  activo: boolean;
-  nota: string;
-  monto_mensual_base: number;
+  name: string;
+  type: CategoryType;
+  account_id: number;
+  category_id: number;
+  amount: number;
+  frequency: Frequency;
+  next_date: string;
+  active: boolean;
+  note: string;
+  base_monthly_amount: number;
 }
-export type RecurrenteIn = Omit<Recurrente, "id" | "monto_mensual_base">;
+export type RecurringIn = Omit<Recurring, "id" | "base_monthly_amount">;
 
-export interface CategoriaTotal {
-  categoria_id: number;
-  nombre: string;
+export interface CategoryTotal {
+  category_id: number;
+  name: string;
   color: string;
-  icono: string;
+  icon: string;
   total: number;
-  porcentaje: number;
-  mes_anterior: number;
-  promedio_3m: number | null;
-  proyectado?: number;
+  percentage: number;
+  previous_month: number;
+  avg_3m: number | null;
+  projected?: number;
 }
 
-export interface PuntoTendencia {
-  mes: string;
-  ingresos: number;
-  gastos: number;
-  ahorro: number;
+export interface TrendPoint {
+  month: string;
+  income: number;
+  expenses: number;
+  savings: number;
 }
 
-export interface Resumen {
-  moneda_base: string;
-  patrimonio: number;
-  por_moneda: { moneda: string; total: number; total_base: number }[];
-  mes: string;
-  ingresos_mes: number;
-  gastos_mes: number;
-  ahorro_mes: number;
-  ingresos_mes_anterior: number;
-  gastos_mes_anterior: number;
-  tendencia: PuntoTendencia[];
-  top_categorias: CategoriaTotal[];
+export interface Summary {
+  base_currency: string;
+  net_worth: number;
+  by_currency: { currency: string; total: number; total_base: number }[];
+  month: string;
+  month_income: number;
+  month_expenses: number;
+  month_savings: number;
+  previous_month_income: number;
+  previous_month_expenses: number;
+  trend: TrendPoint[];
+  top_categories: CategoryTotal[];
 }
 
-export interface AnalisisMes {
-  mes: string;
-  ingresos: number;
-  gastos: number;
-  ahorro: number;
-  tasa_ahorro: number | null;
-  ingresos_mes_anterior: number;
-  gastos_mes_anterior: number;
-  categorias: CategoriaTotal[];
-  diario: { dia: number; gasto: number; acumulado: number }[];
-  diario_mes_anterior: { dia: number; gasto: number; acumulado: number }[];
+export interface MonthAnalysis {
+  month: string;
+  income: number;
+  expenses: number;
+  savings: number;
+  savings_rate: number | null;
+  previous_month_income: number;
+  previous_month_expenses: number;
+  categories: CategoryTotal[];
+  daily: { day: number; expense: number; cumulative: number }[];
+  previous_month_daily: { day: number; expense: number; cumulative: number }[];
 }
 
-export interface Alerta {
-  nivel: "aviso" | "bien" | "info";
-  texto: string;
+export interface Alert {
+  level: "warning" | "good" | "info";
+  text: string;
 }
 
-export interface Proyeccion {
-  mes: string;
-  dias_mes: number;
-  dias_transcurridos: number;
-  gastado: number;
-  ingresado: number;
-  gastos_recurrentes_pendientes: number;
-  ingresos_recurrentes_pendientes: number;
-  ritmo_diario_variable: number;
-  proyeccion_fin_mes: number;
-  proyeccion_simple: number;
-  gasto_promedio_3m: number | null;
-  gasto_promedio_6m: number | null;
-  ingreso_promedio_3m: number | null;
-  meses_con_historia: number;
-  tendencia_mensual: number | null;
-  gasto_mensual_esperado: number;
-  ingreso_mensual_esperado: number;
-  ahorro_mensual_esperado: number;
-  gasto_12_meses: number;
-  ahorro_12_meses: number;
-  patrimonio_actual: number;
-  meses_de_autonomia: number | null;
-  compromisos_mensuales_gasto: number;
-  compromisos_mensuales_ingreso: number;
-  serie_patrimonio: { mes: string; patrimonio: number }[];
-  categorias: (CategoriaTotal & { proyectado: number })[];
-  alertas: Alerta[];
+export interface Projection {
+  month: string;
+  days_in_month: number;
+  days_elapsed: number;
+  spent: number;
+  earned: number;
+  pending_recurring_expenses: number;
+  pending_recurring_income: number;
+  variable_daily_pace: number;
+  projected_month_end: number;
+  simple_projection: number;
+  avg_expenses_3m: number | null;
+  avg_expenses_6m: number | null;
+  avg_income_3m: number | null;
+  months_with_history: number;
+  monthly_trend: number | null;
+  expected_monthly_expenses: number;
+  expected_monthly_income: number;
+  expected_monthly_savings: number;
+  expenses_12_months: number;
+  savings_12_months: number;
+  current_net_worth: number;
+  months_of_runway: number | null;
+  monthly_expense_commitments: number;
+  monthly_income_commitments: number;
+  net_worth_series: { month: string; net_worth: number }[];
+  categories: (CategoryTotal & { projected: number })[];
+  alerts: Alert[];
 }

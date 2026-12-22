@@ -1,8 +1,8 @@
-"""Respaldo (exportar/importar JSON) y exportación CSV."""
+"""Backup (JSON export/import) and CSV export."""
 
 import csv
 import io
-from datetime import date, datetime
+import datetime as dt
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
@@ -10,99 +10,102 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import Categoria, Config, Cuenta, Moneda, Movimiento, Presupuesto, Recurrente, TasaCambio
-from ..services.converter import Conversor
-from ..services.finance import monedas_por_cuenta, valor_base
+from ..legacy import convert_legacy_backup
+from ..models import Account, Budget, Category, Config, Currency, ExchangeRate, Recurring, Transaction
+from ..services.converter import Converter
+from ..services.finance import base_value, currencies_by_account
 
-router = APIRouter(prefix="/datos", tags=["datos"])
+router = APIRouter(prefix="/data", tags=["data"])
 
-# Orden de inserción respetando claves foráneas.
-TABLAS = [Config, Moneda, TasaCambio, Cuenta, Categoria, Recurrente, Movimiento, Presupuesto]
+# Insertion order respecting foreign keys.
+TABLES = [Config, Currency, ExchangeRate, Account, Category, Recurring, Transaction, Budget]
 
 
-def _fila(obj) -> dict:
+def _row(obj) -> dict:
     out = {}
     for col in obj.__table__.columns:
         v = getattr(obj, col.key)
-        if isinstance(v, (date, datetime)):
+        if isinstance(v, (dt.date, dt.datetime)):
             v = v.isoformat()
         elif v is not None and not isinstance(v, (bool, int, str)):
-            v = str(v)  # Decimal -> texto exacto
+            v = str(v)  # Decimal -> exact text
         out[col.key] = v
     return out
 
 
-@router.get("/exportar")
-def exportar(db: Session = Depends(get_db)):
-    data = {"version": 1, "exportado_en": datetime.now().isoformat()}
-    for t in TABLAS:
-        data[t.__tablename__] = [_fila(o) for o in db.scalars(select(t))]
+@router.get("/export")
+def export_backup(db: Session = Depends(get_db)):
+    data = {"version": 2, "exported_at": dt.datetime.now().isoformat()}
+    for t in TABLES:
+        data[t.__tablename__] = [_row(o) for o in db.scalars(select(t))]
     return data
 
 
-@router.post("/importar")
-def importar(data: dict, db: Session = Depends(get_db)):
-    """Reemplaza TODOS los datos por los del respaldo."""
-    if data.get("version") != 1 or "movimientos" not in data:
-        raise HTTPException(422, "El archivo no es un respaldo válido")
+@router.post("/import")
+def import_backup(data: dict, db: Session = Depends(get_db)):
+    """Replaces ALL data with the backup's."""
+    if data.get("version") == 1 and "movimientos" in data:  # backup made before the English rename
+        data = convert_legacy_backup(data)
+    if data.get("version") != 2 or "transactions" not in data:
+        raise HTTPException(422, "The file is not a valid backup")
     try:
-        for t in reversed(TABLAS):
+        for t in reversed(TABLES):
             db.execute(delete(t))
-        for t in TABLAS:
+        for t in TABLES:
             cols = t.__table__.columns
-            for fila in data.get(t.__tablename__, []):
+            for row in data.get(t.__tablename__, []):
                 vals = {}
                 for col in cols:
-                    if col.key not in fila:
+                    if col.key not in row:
                         continue
-                    v = fila[col.key]
-                    if v is not None and col.key in ("fecha", "proxima_fecha"):
-                        v = date.fromisoformat(v)
-                    elif v is not None and col.key in ("creado_en", "creada_en"):
-                        v = datetime.fromisoformat(v)
+                    v = row[col.key]
+                    if v is not None and col.key in ("date", "next_date"):
+                        v = dt.date.fromisoformat(v)
+                    elif v is not None and col.key in ("created_at", "created_at"):
+                        v = dt.datetime.fromisoformat(v)
                     vals[col.key] = v
                 db.add(t(**vals))
             db.flush()
         db.commit()
     except Exception as e:
         db.rollback()
-        raise HTTPException(422, f"No se pudo importar: {e}") from e
-    return {"ok": True, "movimientos": len(data["movimientos"])}
+        raise HTTPException(422, f"Could not import: {e}") from e
+    return {"ok": True, "transactions": len(data["transactions"])}
 
 
-@router.get("/movimientos.csv")
-def exportar_csv(db: Session = Depends(get_db)):
-    conv, monedas = Conversor(db), monedas_por_cuenta(db)
-    cuentas = {c.id: c for c in db.scalars(select(Cuenta))}
-    cats = {c.id: c.nombre for c in db.scalars(select(Categoria))}
+@router.get("/transactions.csv")
+def export_csv(db: Session = Depends(get_db)):
+    conv, currencies = Converter(db), currencies_by_account(db)
+    accounts = {c.id: c for c in db.scalars(select(Account))}
+    cats = {c.id: c.name for c in db.scalars(select(Category))}
     buf = io.StringIO()
-    buf.write("﻿")  # BOM para que Excel lea bien los acentos
+    buf.write("﻿")  # BOM so Excel reads accents correctly
     w = csv.writer(buf)
     w.writerow(
-        ["fecha", "tipo", "cuenta", "moneda", "monto", "categoria", "cuenta_destino", "monto_destino",
-         f"valor_{conv.base}", "nota"]
+        ["date", "type", "account", "currency", "amount", "category", "destination_account", "destination_amount",
+         f"value_{conv.base}", "note"]
     )
-    for m in db.scalars(select(Movimiento).order_by(Movimiento.fecha, Movimiento.id)):
-        c, d = cuentas.get(m.cuenta_id), cuentas.get(m.cuenta_destino_id)
+    for m in db.scalars(select(Transaction).order_by(Transaction.date, Transaction.id)):
+        c, d = accounts.get(m.account_id), accounts.get(m.destination_account_id)
         w.writerow([
-            m.fecha.isoformat(), m.tipo, c.nombre if c else "", c.moneda_codigo if c else "", m.monto,
-            cats.get(m.categoria_id, ""), d.nombre if d else "", m.monto_destino or "",
-            "" if m.tipo == "transferencia" else round(valor_base(m, conv, monedas), 2), m.nota,
+            m.date.isoformat(), m.type, c.name if c else "", c.currency_code if c else "", m.amount,
+            cats.get(m.category_id, ""), d.name if d else "", m.destination_amount or "",
+            "" if m.type == "transfer" else round(base_value(m, conv, currencies), 2), m.note,
         ])
     buf.seek(0)
     return StreamingResponse(
         iter([buf.getvalue()]),
         media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="movimientos-{date.today()}.csv"'},
+        headers={"Content-Disposition": f'attachment; filename="transactions-{dt.date.today()}.csv"'},
     )
 
 
-@router.delete("/todo", status_code=204)
-def borrar_todo(db: Session = Depends(get_db)):
-    """Borra todos los datos y vuelve a la configuración inicial."""
-    from ..seed import sembrar
+@router.delete("/all", status_code=204)
+def remove_all(db: Session = Depends(get_db)):
+    """Deletes all data and returns to the initial configuration."""
+    from ..seed import seed_defaults
 
-    for t in reversed(TABLAS):
+    for t in reversed(TABLES):
         db.execute(delete(t))
     db.commit()
-    sembrar(db)
+    seed_defaults(db)

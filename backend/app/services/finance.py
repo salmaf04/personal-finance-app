@@ -1,332 +1,332 @@
-"""Cálculos de saldos, totales y análisis. Todo se expresa en la moneda principal."""
+"""Balance, total and analysis calculations. Everything is expressed in the base currency."""
 
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import date
+import datetime as dt
 from decimal import Decimal
 
 from sqlalchemy import BigInteger, func, select, type_coerce
 from sqlalchemy.orm import Session
 
 from ..db import MONEY_SCALE
-from ..models import Categoria, Cuenta, Movimiento, Presupuesto, Recurrente
-from .converter import Conversor
-from .dates import VECES_POR_MES, dias_mes, mes_key, rango_mes, siguiente_fecha, sumar_meses
+from ..models import Account, Budget, Category, Recurring, Transaction
+from .converter import Converter
+from .dates import TIMES_PER_MONTH, add_months, advance_date, days_in_month, month_key, month_range
 
-CERO = Decimal(0)
+ZERO = Decimal(0)
 
 
-# ---------------------------------------------------------------- saldos
-def saldos(db: Session) -> dict[int, Decimal]:
-    """Saldo actual de cada cuenta, en su propia moneda."""
-    res: dict[int, Decimal] = {c.id: c.saldo_inicial for c in db.scalars(select(Cuenta))}
-    raw = type_coerce(Movimiento.monto, BigInteger)
-    raw_dest = type_coerce(Movimiento.monto_destino, BigInteger)
+# ---------------------------------------------------------------- balances
+def balances(db: Session) -> dict[int, Decimal]:
+    """Current balance of each account, in its own currency."""
+    res: dict[int, Decimal] = {c.id: c.initial_balance for c in db.scalars(select(Account))}
+    raw = type_coerce(Transaction.amount, BigInteger)
+    raw_dest = type_coerce(Transaction.destination_amount, BigInteger)
 
-    for cuenta_id, tipo, total in db.execute(
-        select(Movimiento.cuenta_id, Movimiento.tipo, func.sum(raw)).group_by(Movimiento.cuenta_id, Movimiento.tipo)
+    for account_id, type, total in db.execute(
+        select(Transaction.account_id, Transaction.type, func.sum(raw)).group_by(Transaction.account_id, Transaction.type)
     ):
         v = Decimal(total) / MONEY_SCALE
-        res[cuenta_id] = res.get(cuenta_id, CERO) + (v if tipo == "ingreso" else -v)
+        res[account_id] = res.get(account_id, ZERO) + (v if type == "income" else -v)
 
-    for cuenta_id, total in db.execute(
-        select(Movimiento.cuenta_destino_id, func.sum(raw_dest))
-        .where(Movimiento.tipo == "transferencia")
-        .group_by(Movimiento.cuenta_destino_id)
+    for account_id, total in db.execute(
+        select(Transaction.destination_account_id, func.sum(raw_dest))
+        .where(Transaction.type == "transfer")
+        .group_by(Transaction.destination_account_id)
     ):
-        res[cuenta_id] = res.get(cuenta_id, CERO) + Decimal(total) / MONEY_SCALE
+        res[account_id] = res.get(account_id, ZERO) + Decimal(total) / MONEY_SCALE
     return res
 
 
-def patrimonio(db: Session, conv: Conversor, sal: dict[int, Decimal] | None = None) -> Decimal:
-    sal = sal if sal is not None else saldos(db)
-    total = CERO
-    for c in db.scalars(select(Cuenta).where(Cuenta.incluir_en_total.is_(True))):
-        total += conv.a_base(sal.get(c.id, CERO), c.moneda_codigo)
+def net_worth(db: Session, conv: Converter, bal: dict[int, Decimal] | None = None) -> Decimal:
+    bal = bal if bal is not None else balances(db)
+    total = ZERO
+    for c in db.scalars(select(Account).where(Account.include_in_total.is_(True))):
+        total += conv.to_base(bal.get(c.id, ZERO), c.currency_code)
     return total
 
 
-def valor_base(m: Movimiento, conv: Conversor, monedas: dict[int, str]) -> Decimal:
-    return conv.a_base(m.monto, monedas.get(m.cuenta_id, conv.base), m.fecha)
+def base_value(m: Transaction, conv: Converter, currencies: dict[int, str]) -> Decimal:
+    return conv.to_base(m.amount, currencies.get(m.account_id, conv.base), m.date)
 
 
-def monedas_por_cuenta(db: Session) -> dict[int, str]:
-    return dict(db.execute(select(Cuenta.id, Cuenta.moneda_codigo)).all())
+def currencies_by_account(db: Session) -> dict[int, str]:
+    return dict(db.execute(select(Account.id, Account.currency_code)).all())
 
 
-# ---------------------------------------------------------------- flujos
+# ---------------------------------------------------------------- flows
 @dataclass
-class Totales:
-    ingresos: Decimal = CERO
-    gastos: Decimal = CERO
-    gastos_recurrentes: Decimal = CERO
-    por_categoria: dict[int, Decimal] = field(default_factory=lambda: defaultdict(lambda: CERO))
-    por_dia: dict[date, Decimal] = field(default_factory=lambda: defaultdict(lambda: CERO))
-    movimientos: int = 0
+class Totals:
+    income: Decimal = ZERO
+    expenses: Decimal = ZERO
+    recurring_expenses: Decimal = ZERO
+    by_category: dict[int, Decimal] = field(default_factory=lambda: defaultdict(lambda: ZERO))
+    by_day: dict[dt.date, Decimal] = field(default_factory=lambda: defaultdict(lambda: ZERO))
+    transactions: int = 0
 
     @property
-    def ahorro(self) -> Decimal:
-        return self.ingresos - self.gastos
+    def savings(self) -> Decimal:
+        return self.income - self.expenses
 
 
-class Analizador:
-    """Carga los flujos (ingresos/gastos) una sola vez y responde preguntas sobre ellos."""
+class Analyzer:
+    """Loads the flows (income/expenses) once and answers questions about them."""
 
-    def __init__(self, db: Session, hoy: date | None = None):
+    def __init__(self, db: Session, today: dt.date | None = None):
         self.db = db
-        self.hoy = hoy or date.today()
-        self.conv = Conversor(db)
-        self.monedas = monedas_por_cuenta(db)
-        self.categorias = {c.id: c for c in db.scalars(select(Categoria))}
-        excluidas = {c.id for c in self.categorias.values() if c.excluir_de_analisis}
+        self.today = today or dt.date.today()
+        self.conv = Converter(db)
+        self.currencies = currencies_by_account(db)
+        self.categories = {c.id: c for c in db.scalars(select(Category))}
+        excluded = {c.id for c in self.categories.values() if c.exclude_from_analysis}
 
-        self.por_mes: dict[str, Totales] = defaultdict(Totales)
-        q = select(Movimiento).where(Movimiento.tipo.in_(("gasto", "ingreso")))
+        self.by_month: dict[str, Totals] = defaultdict(Totals)
+        q = select(Transaction).where(Transaction.type.in_(("expense", "income")))
         for m in self.db.scalars(q):
-            if m.categoria_id in excluidas:
+            if m.category_id in excluded:
                 continue
-            v = valor_base(m, self.conv, self.monedas)
-            t = self.por_mes[mes_key(m.fecha)]
-            t.movimientos += 1
-            if m.tipo == "ingreso":
-                t.ingresos += v
+            v = base_value(m, self.conv, self.currencies)
+            t = self.by_month[month_key(m.date)]
+            t.transactions += 1
+            if m.type == "income":
+                t.income += v
             else:
-                t.gastos += v
-                t.por_categoria[m.categoria_id] += v
-                t.por_dia[m.fecha] += v
-                if m.recurrente_id is not None:
-                    t.gastos_recurrentes += v
+                t.expenses += v
+                t.by_category[m.category_id] += v
+                t.by_day[m.date] += v
+                if m.recurring_id is not None:
+                    t.recurring_expenses += v
 
-    def mes(self, primero: date) -> Totales:
-        return self.por_mes.get(mes_key(primero), Totales())
+    def month(self, first: dt.date) -> Totals:
+        return self.by_month.get(month_key(first), Totals())
 
-    def meses_previos_con_datos(self, primero: date, n: int) -> list[Totales]:
-        """Hasta n meses completos anteriores a `primero` que tengan movimientos."""
+    def previous_months_with_data(self, first: dt.date, n: int) -> list[Totals]:
+        """Up to n complete months before `first` that have transactions."""
         res = []
         for i in range(1, 25):
-            t = self.por_mes.get(mes_key(sumar_meses(primero, -i)))
-            if t and t.movimientos:
+            t = self.by_month.get(month_key(add_months(first, -i)))
+            if t and t.transactions:
                 res.append(t)
                 if len(res) == n:
                     break
         return res
 
-    # ------------------------------------------------ tendencia
-    def tendencia(self, hasta: date, n: int = 12) -> list[dict]:
+    # ------------------------------------------------ trend
+    def trend(self, until: dt.date, n: int = 12) -> list[dict]:
         out = []
         for i in range(n - 1, -1, -1):
-            k = mes_key(sumar_meses(hasta, -i))
-            t = self.por_mes.get(k, Totales())
-            out.append({"mes": k, "ingresos": t.ingresos, "gastos": t.gastos, "ahorro": t.ahorro})
+            k = month_key(add_months(until, -i))
+            t = self.by_month.get(k, Totals())
+            out.append({"month": k, "income": t.income, "expenses": t.expenses, "savings": t.savings})
         return out
 
-    # ------------------------------------------------ categorías
-    def categorias_mes(self, primero: date) -> list[dict]:
-        t = self.mes(primero)
-        prev = self.mes(sumar_meses(primero, -1))
-        previos = self.meses_previos_con_datos(primero, 3)
+    # ------------------------------------------------ categories
+    def month_categories(self, first: dt.date) -> list[dict]:
+        t = self.month(first)
+        prev = self.month(add_months(first, -1))
+        previous = self.previous_months_with_data(first, 3)
         out = []
-        for cid, v in sorted(t.por_categoria.items(), key=lambda x: x[1], reverse=True):
-            c = self.categorias.get(cid)
-            prom = sum((p.por_categoria.get(cid, CERO) for p in previos), CERO) / len(previos) if previos else None
+        for cid, v in sorted(t.by_category.items(), key=lambda x: x[1], reverse=True):
+            c = self.categories.get(cid)
+            avg = sum((p.by_category.get(cid, ZERO) for p in previous), ZERO) / len(previous) if previous else None
             out.append(
                 {
-                    "categoria_id": cid,
-                    "nombre": c.nombre if c else "Sin categoría",
+                    "category_id": cid,
+                    "name": c.name if c else "No category",
                     "color": c.color if c else "#888888",
-                    "icono": c.icono if c else "",
+                    "icon": c.icon if c else "",
                     "total": v,
-                    "porcentaje": float(v / t.gastos * 100) if t.gastos else 0.0,
-                    "mes_anterior": prev.por_categoria.get(cid, CERO),
-                    "promedio_3m": prom,
+                    "percentage": float(v / t.expenses * 100) if t.expenses else 0.0,
+                    "previous_month": prev.by_category.get(cid, ZERO),
+                    "avg_3m": avg,
                 }
             )
         return out
 
-    def gasto_diario(self, primero: date) -> list[dict]:
-        """Gasto por día del mes y acumulado (para la gráfica de ritmo)."""
-        t = self.mes(primero)
-        acum, out = CERO, []
-        for d in range(1, dias_mes(primero) + 1):
-            f = primero.replace(day=d)
-            if f > self.hoy:
+    def daily_expenses(self, first: dt.date) -> list[dict]:
+        """Spending per day of the month and cumulative (for the pace chart)."""
+        t = self.month(first)
+        cum, out = ZERO, []
+        for d in range(1, days_in_month(first) + 1):
+            f = first.replace(day=d)
+            if f > self.today:
                 break
-            v = t.por_dia.get(f, CERO)
-            acum += v
-            out.append({"dia": d, "gasto": v, "acumulado": acum})
+            v = t.by_day.get(f, ZERO)
+            cum += v
+            out.append({"day": d, "expense": v, "cumulative": cum})
         return out
 
-    # ------------------------------------------------ proyección
-    def recurrentes_activos(self) -> list[Recurrente]:
-        return list(self.db.scalars(select(Recurrente).where(Recurrente.activo.is_(True))))
+    # ------------------------------------------------ projection
+    def active_recurring(self) -> list[Recurring]:
+        return list(self.db.scalars(select(Recurring).where(Recurring.active.is_(True))))
 
-    def recurrente_mensual_base(self, r: Recurrente) -> Decimal:
-        v = self.conv.a_base(r.monto, self.monedas.get(r.cuenta_id, self.conv.base))
-        return v * Decimal(str(VECES_POR_MES.get(r.frecuencia, 1)))
+    def recurring_monthly_base(self, r: Recurring) -> Decimal:
+        v = self.conv.to_base(r.amount, self.currencies.get(r.account_id, self.conv.base))
+        return v * Decimal(str(TIMES_PER_MONTH.get(r.frequency, 1)))
 
-    def proyeccion(self) -> dict:
-        hoy = self.hoy
-        primero = hoy.replace(day=1)
-        _, ultimo = rango_mes(primero)
-        n_dias = dias_mes(primero)
-        transcurridos = hoy.day
-        restantes = n_dias - transcurridos
-        t = self.mes(primero)
+    def projection(self) -> dict:
+        today = self.today
+        first = today.replace(day=1)
+        _, last = month_range(first)
+        n_days = days_in_month(first)
+        elapsed = today.day
+        remaining = n_days - elapsed
+        t = self.month(first)
 
-        # Recurrentes que aún faltan este mes (ya conocidos, no hay que estimarlos).
-        pend_gasto = pend_ingreso = CERO
-        recurrentes = self.recurrentes_activos()
-        for r in recurrentes:
-            f = r.proxima_fecha
-            while f <= ultimo:
-                if f >= primero:
-                    v = self.conv.a_base(r.monto, self.monedas.get(r.cuenta_id, self.conv.base))
-                    if r.tipo == "gasto":
-                        pend_gasto += v
+        # Recurring items still due this month (already known, no need to estimate them).
+        pend_expense = pend_income = ZERO
+        recurring = self.active_recurring()
+        for r in recurring:
+            f = r.next_date
+            while f <= last:
+                if f >= first:
+                    v = self.conv.to_base(r.amount, self.currencies.get(r.account_id, self.conv.base))
+                    if r.type == "expense":
+                        pend_expense += v
                     else:
-                        pend_ingreso += v
-                f = siguiente_fecha(f, r.frecuencia)
+                        pend_income += v
+                f = advance_date(f, r.frequency)
 
-        # Ritmo del gasto "variable" (sin contar los recurrentes ya pagados).
-        variable = t.gastos - t.gastos_recurrentes
-        ritmo_diario = variable / transcurridos if transcurridos else CERO
-        proy_mes = t.gastos + pend_gasto + ritmo_diario * restantes
-        proy_simple = (t.gastos / transcurridos * n_dias) if transcurridos else CERO
+        # Pace of "variable" spending (not counting already-paid recurring items).
+        variable = t.expenses - t.recurring_expenses
+        pace_daily = variable / elapsed if elapsed else ZERO
+        proj_month = t.expenses + pend_expense + pace_daily * remaining
+        proj_simple = (t.expenses / elapsed * n_days) if elapsed else ZERO
 
-        previos = self.meses_previos_con_datos(primero, 6)
-        prom3 = previos[:3]
-        gasto_prom = sum((p.gastos for p in prom3), CERO) / len(prom3) if prom3 else None
-        ingreso_prom = sum((p.ingresos for p in prom3), CERO) / len(prom3) if prom3 else None
-        gasto_prom6 = sum((p.gastos for p in previos), CERO) / len(previos) if previos else None
+        previous = self.previous_months_with_data(first, 6)
+        avg3 = previous[:3]
+        expense_avg = sum((p.expenses for p in avg3), ZERO) / len(avg3) if avg3 else None
+        income_avg = sum((p.income for p in avg3), ZERO) / len(avg3) if avg3 else None
+        expense_avg6 = sum((p.expenses for p in previous), ZERO) / len(previous) if previous else None
 
-        # Tendencia lineal (mínimos cuadrados) de los gastos de los meses previos.
-        pendiente = None
-        if len(previos) >= 3:
-            ys = [float(p.gastos) for p in reversed(previos)]
+        # Linear trend (least squares) of spending over previous months.
+        pending = None
+        if len(previous) >= 3:
+            ys = [float(p.expenses) for p in reversed(previous)]
             xs = list(range(len(ys)))
             mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
             den = sum((x - mx) ** 2 for x in xs)
-            pendiente = Decimal(str(sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / den)) if den else None
+            pending = Decimal(str(sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / den)) if den else None
 
-        # Flujo mensual esperado: promedio histórico; si no hay historia, el mes actual proyectado.
-        gasto_esperado = gasto_prom if gasto_prom is not None else proy_mes
-        ingreso_esperado = ingreso_prom if ingreso_prom is not None else (t.ingresos + pend_ingreso)
-        neto = ingreso_esperado - gasto_esperado
+        # Expected monthly flow: historical average; if there is no history, the projected current month.
+        expense_expected = expense_avg if expense_avg is not None else proj_month
+        income_expected = income_avg if income_avg is not None else (t.income + pend_income)
+        net = income_expected - expense_expected
 
-        pat = patrimonio(self.db, self.conv)
-        serie = []
+        pat = net_worth(self.db, self.conv)
+        series = []
         for i in range(0, 13):
-            serie.append({"mes": mes_key(sumar_meses(primero, i)), "patrimonio": pat + neto * i})
+            series.append({"month": month_key(add_months(first, i)), "net_worth": pat + net * i})
 
-        runway = (pat / gasto_esperado) if gasto_esperado > 0 else None
+        runway = (pat / expense_expected) if expense_expected > 0 else None
 
-        # Proyección por categoría (ritmo del mes actual vs promedio).
+        # Projection by category (current month pace vs average).
         cats = []
-        for c in self.categorias_mes(primero):
-            proy = c["total"] / transcurridos * n_dias if transcurridos else c["total"]
-            cats.append({**c, "proyectado": proy})
+        for c in self.month_categories(first):
+            proj = c["total"] / elapsed * n_days if elapsed else c["total"]
+            cats.append({**c, "projected": proj})
 
-        compromisos_gasto = sum(
-            (self.recurrente_mensual_base(r) for r in recurrentes if r.tipo == "gasto"), CERO
+        commitments_expense = sum(
+            (self.recurring_monthly_base(r) for r in recurring if r.type == "expense"), ZERO
         )
-        compromisos_ingreso = sum(
-            (self.recurrente_mensual_base(r) for r in recurrentes if r.tipo == "ingreso"), CERO
+        commitments_income = sum(
+            (self.recurring_monthly_base(r) for r in recurring if r.type == "income"), ZERO
         )
 
-        alertas = self._alertas(t, proy_mes, gasto_prom, cats, transcurridos, neto, runway)
+        alerts = self._alerts(t, proj_month, expense_avg, cats, elapsed, net, runway)
 
         return {
-            "mes": mes_key(primero),
-            "dias_mes": n_dias,
-            "dias_transcurridos": transcurridos,
-            "gastado": t.gastos,
-            "ingresado": t.ingresos,
-            "gastos_recurrentes_pendientes": pend_gasto,
-            "ingresos_recurrentes_pendientes": pend_ingreso,
-            "ritmo_diario_variable": ritmo_diario,
-            "proyeccion_fin_mes": proy_mes,
-            "proyeccion_simple": proy_simple,
-            "gasto_promedio_3m": gasto_prom,
-            "gasto_promedio_6m": gasto_prom6,
-            "ingreso_promedio_3m": ingreso_prom,
-            "meses_con_historia": len(previos),
-            "tendencia_mensual": pendiente,
-            "gasto_mensual_esperado": gasto_esperado,
-            "ingreso_mensual_esperado": ingreso_esperado,
-            "ahorro_mensual_esperado": neto,
-            "gasto_12_meses": gasto_esperado * 12,
-            "ahorro_12_meses": neto * 12,
-            "patrimonio_actual": pat,
-            "meses_de_autonomia": runway,
-            "compromisos_mensuales_gasto": compromisos_gasto,
-            "compromisos_mensuales_ingreso": compromisos_ingreso,
-            "serie_patrimonio": serie,
-            "categorias": cats,
-            "alertas": alertas,
+            "month": month_key(first),
+            "days_in_month": n_days,
+            "days_elapsed": elapsed,
+            "spent": t.expenses,
+            "earned": t.income,
+            "pending_recurring_expenses": pend_expense,
+            "pending_recurring_income": pend_income,
+            "variable_daily_pace": pace_daily,
+            "projected_month_end": proj_month,
+            "simple_projection": proj_simple,
+            "avg_expenses_3m": expense_avg,
+            "avg_expenses_6m": expense_avg6,
+            "avg_income_3m": income_avg,
+            "months_with_history": len(previous),
+            "monthly_trend": pending,
+            "expected_monthly_expenses": expense_expected,
+            "expected_monthly_income": income_expected,
+            "expected_monthly_savings": net,
+            "expenses_12_months": expense_expected * 12,
+            "savings_12_months": net * 12,
+            "current_net_worth": pat,
+            "months_of_runway": runway,
+            "monthly_expense_commitments": commitments_expense,
+            "monthly_income_commitments": commitments_income,
+            "net_worth_series": series,
+            "categories": cats,
+            "alerts": alerts,
         }
 
-    def _alertas(self, t, proy_mes, gasto_prom, cats, transcurridos, neto, runway) -> list[dict]:
+    def _alerts(self, t, proj_month, expense_avg, cats, elapsed, net, runway) -> list[dict]:
         out = []
-        if gasto_prom and transcurridos >= 5:
-            d = (proy_mes - gasto_prom) / gasto_prom
+        if expense_avg and elapsed >= 5:
+            d = (proj_month - expense_avg) / expense_avg
             if d > Decimal("0.1"):
-                out.append({"nivel": "aviso", "texto": f"Vas camino a gastar un {d * 100:.0f}% más que tu promedio mensual."})
+                out.append({"level": "warning", "text": f"You're on track to spend {d * 100:.0f}% more than your monthly average."})
             elif d < Decimal("-0.1"):
-                out.append({"nivel": "bien", "texto": f"Vas camino a gastar un {-d * 100:.0f}% menos que tu promedio mensual."})
+                out.append({"level": "good", "text": f"You're on track to spend {-d * 100:.0f}% less than your monthly average."})
         for c in cats:
-            prom = c["promedio_3m"]
-            if not prom or not gasto_prom or transcurridos < 7:
+            avg = c["avg_3m"]
+            if not avg or not expense_avg or elapsed < 7:
                 continue
-            # Solo avisar si crece >30% y la diferencia es relevante (>3% del gasto mensual).
-            if c["proyectado"] > prom * Decimal("1.3") and c["proyectado"] - prom > gasto_prom * Decimal("0.03"):
+            # Only warn if it grows >30% and the difference is relevant (>3% of monthly spending).
+            if c["projected"] > avg * Decimal("1.3") and c["projected"] - avg > expense_avg * Decimal("0.03"):
                 out.append(
-                    {"nivel": "aviso", "texto": f"{c['nombre']}: a este ritmo gastarás {c['proyectado'] / prom * 100 - 100:.0f}% más que tu promedio."}
+                    {"level": "warning", "text": f"{c['name']}: at this pace you'll spend {c['projected'] / avg * 100 - 100:.0f}% more than your average."}
                 )
         if cats:
             top = cats[0]
-            out.append({"nivel": "info", "texto": f"Tu mayor gasto del mes es {top['nombre']} ({top['porcentaje']:.0f}% del total)."})
-        if neto < 0:
-            out.append({"nivel": "aviso", "texto": "Al ritmo actual gastas más de lo que ingresas: tu patrimonio irá bajando."})
+            out.append({"level": "info", "text": f"Your biggest expense this month is {top['name']} ({top['percentage']:.0f}% of the total)."})
+        if net < 0:
+            out.append({"level": "warning", "text": "At the current pace you spend more than you earn: your net worth will keep falling."})
         if runway is not None and runway < 3:
-            out.append({"nivel": "aviso", "texto": f"Tu dinero actual cubre solo {runway:.1f} meses de gastos."})
-        for p in self.presupuestos_estado(self.hoy.replace(day=1)):
-            if p["estado"] == "excedido":
-                out.append({"nivel": "aviso", "texto": f"Superaste el presupuesto de {p['categoria']}."})
-            elif p["estado"] == "en_camino_a_exceder":
-                out.append({"nivel": "aviso", "texto": f"Vas camino a superar el presupuesto de {p['categoria']}."})
+            out.append({"level": "warning", "text": f"Your current money covers only {runway:.1f} months of expenses."})
+        for p in self.budget_statuses(self.today.replace(day=1)):
+            if p["status"] == "exceeded":
+                out.append({"level": "warning", "text": f"You exceeded the budget for {p['category']}."})
+            elif p["status"] == "on_track_to_exceed":
+                out.append({"level": "warning", "text": f"You're on track to exceed the budget for {p['category']}."})
         return out
 
-    # ------------------------------------------------ presupuestos
-    def presupuestos_estado(self, primero: date) -> list[dict]:
-        t = self.mes(primero)
-        es_actual = primero == self.hoy.replace(day=1)
-        n_dias = dias_mes(primero)
-        transcurridos = self.hoy.day if es_actual else n_dias
+    # ------------------------------------------------ budgets
+    def budget_statuses(self, first: dt.date) -> list[dict]:
+        t = self.month(first)
+        is_current = first == self.today.replace(day=1)
+        n_days = days_in_month(first)
+        elapsed = self.today.day if is_current else n_days
         out = []
-        for p in self.db.scalars(select(Presupuesto)):
-            c = self.categorias.get(p.categoria_id)
-            gastado = t.por_categoria.get(p.categoria_id, CERO)
-            proy = gastado / transcurridos * n_dias if transcurridos else gastado
-            pct = float(gastado / p.monto_mensual * 100) if p.monto_mensual else 0.0
-            if gastado > p.monto_mensual:
-                estado = "excedido"
-            elif es_actual and proy > p.monto_mensual and transcurridos >= 5:
-                estado = "en_camino_a_exceder"
+        for p in self.db.scalars(select(Budget)):
+            c = self.categories.get(p.category_id)
+            spent = t.by_category.get(p.category_id, ZERO)
+            proj = spent / elapsed * n_days if elapsed else spent
+            pct = float(spent / p.monthly_amount * 100) if p.monthly_amount else 0.0
+            if spent > p.monthly_amount:
+                status = "exceeded"
+            elif is_current and proj > p.monthly_amount and elapsed >= 5:
+                status = "on_track_to_exceed"
             elif pct >= 80:
-                estado = "cerca"
+                status = "near_limit"
             else:
-                estado = "ok"
+                status = "ok"
             out.append(
                 {
                     "id": p.id,
-                    "categoria_id": p.categoria_id,
-                    "categoria": c.nombre if c else "?",
+                    "category_id": p.category_id,
+                    "category": c.name if c else "?",
                     "color": c.color if c else "#888888",
-                    "limite": p.monto_mensual,
-                    "gastado": gastado,
-                    "proyectado": proy,
-                    "porcentaje": pct,
-                    "estado": estado,
+                    "limit": p.monthly_amount,
+                    "spent": spent,
+                    "projected": proj,
+                    "percentage": pct,
+                    "status": status,
                 }
             )
-        return sorted(out, key=lambda x: -x["porcentaje"])
+        return sorted(out, key=lambda x: -x["percentage"])

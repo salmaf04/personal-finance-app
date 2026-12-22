@@ -2,73 +2,73 @@
 
 import { useState } from "react";
 import { Badge, Button, Card, Dot, Empty, ErrorMsg, Field, Input, Loading, Modal, Money, PageHeader, Progress, Select } from "@/components/ui";
-import { api, refrescarTodo, useCategorias, useConfig, usePresupuestos } from "@/lib/api";
-import { dinero, mesActual, nombreMes, sumarMes } from "@/lib/format";
-import type { PresupuestoEstado } from "@/lib/types";
+import { api, refreshAll, useCategories, useConfig, useBudgets } from "@/lib/api";
+import { formatMoney, currentMonth, monthName, addMonths } from "@/lib/format";
+import type { BudgetStatus } from "@/lib/types";
 
-const ESTADOS: Record<PresupuestoEstado["estado"], { label: string; color: string }> = {
-  ok: { label: "Bien", color: "var(--pos)" },
-  cerca: { label: "Cerca del límite", color: "var(--warn)" },
-  en_camino_a_exceder: { label: "En camino a pasarte", color: "var(--warn)" },
-  excedido: { label: "Excedido", color: "var(--neg)" },
+const STATUSES: Record<BudgetStatus["status"], { label: string; color: string }> = {
+  ok: { label: "Good", color: "var(--pos)" },
+  near_limit: { label: "Near the limit", color: "var(--warn)" },
+  on_track_to_exceed: { label: "On track to go over", color: "var(--warn)" },
+  exceeded: { label: "Exceeded", color: "var(--neg)" },
 };
 
-export default function PresupuestosPage() {
-  const [mes, setMes] = useState(mesActual());
-  const { data: estados } = usePresupuestos(mes);
+export default function BudgetsPage() {
+  const [month, setMonth] = useState(currentMonth());
+  const { data: statuses } = useBudgets(month);
   const { data: config } = useConfig();
-  const [editando, setEditando] = useState<PresupuestoEstado | "nuevo" | null>(null);
-  const base = config?.moneda_base ?? "";
-  const totalLimite = estados?.reduce((s, p) => s + p.limite, 0) ?? 0;
-  const totalGastado = estados?.reduce((s, p) => s + p.gastado, 0) ?? 0;
+  const [editing, setEditing] = useState<BudgetStatus | "new" | null>(null);
+  const base = config?.base_currency ?? "";
+  const totalLimit = statuses?.reduce((s, p) => s + p.limit, 0) ?? 0;
+  const totalSpent = statuses?.reduce((s, p) => s + p.spent, 0) ?? 0;
 
   return (
     <>
-      <PageHeader title="Presupuestos">
-        <Button variant="ghost" onClick={() => setMes(sumarMes(mes, -1))}>‹</Button>
-        <span className="min-w-36 text-center text-sm font-medium">{nombreMes(mes, true)}</span>
-        <Button variant="ghost" onClick={() => setMes(sumarMes(mes, 1))}>›</Button>
-        <Button variant="primary" onClick={() => setEditando("nuevo")}>+ Nuevo presupuesto</Button>
+      <PageHeader title="Budgets">
+        <Button variant="ghost" onClick={() => setMonth(addMonths(month, -1))}>‹</Button>
+        <span className="min-w-36 text-center text-sm font-medium">{monthName(month, true)}</span>
+        <Button variant="ghost" onClick={() => setMonth(addMonths(month, 1))}>›</Button>
+        <Button variant="primary" onClick={() => setEditing("new")}>+ New budget</Button>
       </PageHeader>
       <p className="mb-4 text-sm text-muted">
-        Ponle un límite mensual a las categorías que quieras controlar. Los montos están en tu moneda principal ({base}) y
-        suman gastos de todas tus cuentas, en cualquier moneda.
+        Set a monthly limit on the categories you want to control. Amounts are in your base currency ({base}) and
+        add up spending from all your accounts, in any currency.
       </p>
 
-      {!estados ? (
+      {!statuses ? (
         <Loading />
-      ) : !estados.length ? (
-        <Card><Empty>No tienes presupuestos. Crea uno para empezar a controlar tus gastos.</Empty></Card>
+      ) : !statuses.length ? (
+        <Card><Empty>You have no budgets. Create one to start controlling your spending.</Empty></Card>
       ) : (
         <>
           <Card className="mb-5">
             <div className="mb-1 flex justify-between text-sm">
-              <span className="font-medium">Total presupuestado</span>
-              <span><Money value={totalGastado} moneda={base} className="font-semibold" /> <span className="text-muted">de {dinero(totalLimite, base)}</span></span>
+              <span className="font-medium">Total budgeted</span>
+              <span><Money value={totalSpent} currency={base} className="font-semibold" /> <span className="text-muted">of {formatMoney(totalLimit, base)}</span></span>
             </div>
-            <Progress pct={totalLimite ? (totalGastado / totalLimite) * 100 : 0} color={totalGastado > totalLimite ? "var(--neg)" : "var(--primary)"} />
+            <Progress pct={totalLimit ? (totalSpent / totalLimit) * 100 : 0} color={totalSpent > totalLimit ? "var(--neg)" : "var(--primary)"} />
           </Card>
           <div className="grid gap-4 md:grid-cols-2">
-            {estados.map((p) => {
-              const e = ESTADOS[p.estado];
+            {statuses.map((p) => {
+              const e = STATUSES[p.status];
               return (
                 <Card key={p.id}>
                   <div className="mb-2 flex items-center gap-2">
                     <Dot color={p.color} />
-                    <span className="flex-1 font-semibold">{p.categoria}</span>
+                    <span className="flex-1 font-semibold">{p.category}</span>
                     <Badge className="!text-[11px]" >
                       <span style={{ color: e.color }}>{e.label}</span>
                     </Badge>
-                    <Button size="sm" variant="ghost" onClick={() => setEditando(p)}>Editar</Button>
+                    <Button size="sm" variant="ghost" onClick={() => setEditing(p)}>Edit</Button>
                   </div>
                   <div className="mb-1 flex justify-between text-sm">
-                    <Money value={p.gastado} moneda={base} className="font-semibold" />
-                    <span className="text-muted">de {dinero(p.limite, base)} ({p.porcentaje.toFixed(0)}%)</span>
+                    <Money value={p.spent} currency={base} className="font-semibold" />
+                    <span className="text-muted">of {formatMoney(p.limit, base)} ({p.percentage.toFixed(0)}%)</span>
                   </div>
-                  <Progress pct={p.porcentaje} color={e.color} />
+                  <Progress pct={p.percentage} color={e.color} />
                   <div className="mt-2 text-xs text-muted">
-                    {p.gastado <= p.limite ? <>Te quedan {dinero(p.limite - p.gastado, base)}</> : <>Te pasaste {dinero(p.gastado - p.limite, base)}</>}
-                    {mes === mesActual() && <> · a este ritmo terminarás en {dinero(p.proyectado, base)}</>}
+                    {p.spent <= p.limit ? <>You have left {formatMoney(p.limit - p.spent, base)}</> : <>You went over by {formatMoney(p.spent - p.limit, base)}</>}
+                    {month === currentMonth() && <> · at this pace you&apos;ll end at {formatMoney(p.projected, base)}</>}
                   </div>
                 </Card>
               );
@@ -77,53 +77,53 @@ export default function PresupuestosPage() {
         </>
       )}
 
-      <Modal open={!!editando} onClose={() => setEditando(null)} title={editando === "nuevo" ? "Nuevo presupuesto" : "Editar presupuesto"}>
-        {editando && <PresupuestoForm p={editando === "nuevo" ? null : editando} base={base} usadas={estados?.map((x) => x.categoria_id) ?? []} onDone={() => setEditando(null)} />}
+      <Modal open={!!editing} onClose={() => setEditing(null)} title={editing === "new" ? "New budget" : "Edit budget"}>
+        {editing && <BudgetForm p={editing === "new" ? null : editing} base={base} used={statuses?.map((x) => x.category_id) ?? []} onDone={() => setEditing(null)} />}
       </Modal>
     </>
   );
 }
 
-function PresupuestoForm({ p, base, usadas, onDone }: { p: PresupuestoEstado | null; base: string; usadas: number[]; onDone: () => void }) {
-  const { data: categorias = [] } = useCategorias();
-  const opciones = categorias.filter((c) => c.tipo === "gasto" && !c.archivada && (p ? c.id === p.categoria_id : !usadas.includes(c.id)));
-  const [cat, setCat] = useState<number | "">(p?.categoria_id ?? "");
-  const [monto, setMonto] = useState(p ? String(p.limite) : "");
+function BudgetForm({ p, base, used, onDone }: { p: BudgetStatus | null; base: string; used: number[]; onDone: () => void }) {
+  const { data: categories = [] } = useCategories();
+  const options = categories.filter((c) => c.type === "expense" && !c.archived && (p ? c.id === p.category_id : !used.includes(c.id)));
+  const [cat, setCat] = useState<number | "">(p?.category_id ?? "");
+  const [amount, setAmount] = useState(p ? String(p.limit) : "");
   const [error, setError] = useState<unknown>(null);
-  const catEf = cat === "" ? (opciones[0]?.id ?? "") : cat;
+  const catEffective = cat === "" ? (options[0]?.id ?? "") : cat;
 
-  async function guardar(e: React.FormEvent) {
+  async function save(e: React.FormEvent) {
     e.preventDefault();
     try {
-      await api("/presupuestos", { method: "PUT", json: { categoria_id: Number(catEf), monto_mensual: Number(monto) } });
-      await refrescarTodo();
+      await api("/budgets", { method: "PUT", json: { category_id: Number(catEffective), monthly_amount: Number(amount) } });
+      await refreshAll();
       onDone();
     } catch (err) {
       setError(err);
     }
   }
-  async function borrar() {
-    if (!p || !confirm("¿Borrar este presupuesto?")) return;
-    await api(`/presupuestos/${p.id}`, { method: "DELETE" });
-    await refrescarTodo();
+  async function remove() {
+    if (!p || !confirm("Delete this budget?")) return;
+    await api(`/budgets/${p.id}`, { method: "DELETE" });
+    await refreshAll();
     onDone();
   }
 
   return (
-    <form onSubmit={guardar} className="flex flex-col gap-3">
-      <Field label="Categoría">
-        <Select value={catEf} disabled={!!p} onChange={(e) => setCat(Number(e.target.value))}>
-          {opciones.map((c) => <option key={c.id} value={c.id}>{c.icono} {c.nombre}</option>)}
+    <form onSubmit={save} className="flex flex-col gap-3">
+      <Field label="Category">
+        <Select value={catEffective} disabled={!!p} onChange={(e) => setCat(Number(e.target.value))}>
+          {options.map((c) => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}
         </Select>
       </Field>
-      <Field label={`Límite mensual (${base})`}>
-        <Input type="number" step="0.01" min="0.01" required autoFocus value={monto} onChange={(e) => setMonto(e.target.value)} />
+      <Field label={`Monthly limit (${base})`}>
+        <Input type="number" step="0.01" min="0.01" required autoFocus value={amount} onChange={(e) => setAmount(e.target.value)} />
       </Field>
       <ErrorMsg error={error} />
       <div className="flex gap-2">
-        <Button type="submit" variant="primary" disabled={!opciones.length}>Guardar</Button>
-        <Button type="button" onClick={onDone}>Cancelar</Button>
-        {p && <Button type="button" variant="danger" className="ml-auto" onClick={borrar}>Borrar</Button>}
+        <Button type="submit" variant="primary" disabled={!options.length}>Save</Button>
+        <Button type="button" onClick={onDone}>Cancel</Button>
+        {p && <Button type="button" variant="danger" className="ml-auto" onClick={remove}>Delete</Button>}
       </div>
     </form>
   );

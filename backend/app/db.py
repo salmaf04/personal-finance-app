@@ -6,7 +6,7 @@ from sqlalchemy import BigInteger, String, create_engine, event
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 from sqlalchemy.types import TypeDecorator
 
-DATABASE_URL = os.getenv("CUENTAS_DB_URL", "sqlite:///./cuentas.db")
+DATABASE_URL = os.getenv("FINANCE_DB_URL") or os.getenv("CUENTAS_DB_URL") or "sqlite:///./cuentas.db"
 
 engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
 
@@ -38,7 +38,7 @@ MONEY_SCALE = Decimal(10_000)
 
 
 class Money(TypeDecorator):
-    """Montos exactos: se guardan como enteros en diezmilésimas (4 decimales)."""
+    """Exact amounts: stored as integers in ten-thousandths (4 decimal places)."""
 
     impl = BigInteger
     cache_ok = True
@@ -55,7 +55,7 @@ class Money(TypeDecorator):
 
 
 class ExactDecimal(TypeDecorator):
-    """Decimal de precisión arbitraria guardado como texto (para tasas de cambio)."""
+    """Arbitrary-precision decimal stored as text (for exchange rates)."""
 
     impl = String(40)
     cache_ok = True

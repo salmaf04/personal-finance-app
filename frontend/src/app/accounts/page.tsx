@@ -2,135 +2,135 @@
 
 import { useState } from "react";
 import { Badge, Button, Card, Dot, Empty, ErrorMsg, Field, Input, Loading, Modal, Money, PageHeader, Select } from "@/components/ui";
-import { api, refrescarTodo, useConfig, useCuentas, useMonedas } from "@/lib/api";
-import { dinero, TIPOS_CUENTA } from "@/lib/format";
-import type { Cuenta, CuentaIn } from "@/lib/types";
+import { api, refreshAll, useConfig, useAccounts, useCurrencies } from "@/lib/api";
+import { formatMoney, ACCOUNT_TYPES } from "@/lib/format";
+import type { Account, AccountIn } from "@/lib/types";
 
-const COLORES = ["#3d6df2", "#18a058", "#e8590c", "#9b51e0", "#d6336c", "#0ca5b0", "#e2b93b", "#6b7280"];
+const COLORS = ["#3d6df2", "#18a058", "#e8590c", "#9b51e0", "#d6336c", "#0ca5b0", "#e2b93b", "#6b7280"];
 
-export default function CuentasPage() {
-  const { data: cuentas } = useCuentas();
+export default function AccountsPage() {
+  const { data: accounts } = useAccounts();
   const { data: config } = useConfig();
-  const [editando, setEditando] = useState<Cuenta | "nueva" | null>(null);
-  const [ajustando, setAjustando] = useState<Cuenta | null>(null);
-  const base = config?.moneda_base ?? "";
+  const [editing, setEditing] = useState<Account | "new" | null>(null);
+  const [adjusting, setAdjusting] = useState<Account | null>(null);
+  const base = config?.base_currency ?? "";
 
-  if (!cuentas) return <Loading />;
-  const activas = cuentas.filter((c) => !c.archivada);
-  const archivadas = cuentas.filter((c) => c.archivada);
+  if (!accounts) return <Loading />;
+  const active = accounts.filter((c) => !c.archived);
+  const archived = accounts.filter((c) => c.archived);
 
-  const fila = (c: Cuenta) => (
+  const row = (c: Account) => (
     <div key={c.id} className="flex flex-wrap items-center gap-3 border-b border-line py-3 last:border-0">
       <Dot color={c.color} />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2 font-medium">
-          {c.nombre} <Badge>{c.moneda_codigo}</Badge> <Badge>{TIPOS_CUENTA[c.tipo]}</Badge>
-          {!c.incluir_en_total && <Badge>No suma al total</Badge>}
+          {c.name} <Badge>{c.currency_code}</Badge> <Badge>{ACCOUNT_TYPES[c.type]}</Badge>
+          {!c.include_in_total && <Badge>Not counted in total</Badge>}
         </div>
         <div className="text-xs text-muted">
-          {c.num_movimientos} movimientos · saldo inicial {dinero(c.saldo_inicial, c.moneda_codigo)}
+          {c.transaction_count} transactions · initial balance {formatMoney(c.initial_balance, c.currency_code)}
         </div>
       </div>
       <div className="text-right">
-        <Money value={c.saldo} moneda={c.moneda_codigo} className={c.saldo < 0 ? "font-semibold text-neg" : "font-semibold"} />
-        {c.moneda_codigo !== base && <div className="num text-xs text-muted">≈ {dinero(c.saldo_base, base)}</div>}
+        <Money value={c.balance} currency={c.currency_code} className={c.balance < 0 ? "font-semibold text-neg" : "font-semibold"} />
+        {c.currency_code !== base && <div className="num text-xs text-muted">≈ {formatMoney(c.base_balance, base)}</div>}
       </div>
       <div className="flex gap-1">
-        <Button size="sm" onClick={() => setAjustando(c)} title="Corregir el saldo con lo que realmente tienes">Ajustar saldo</Button>
-        <Button size="sm" onClick={() => setEditando(c)}>Editar</Button>
+        <Button size="sm" onClick={() => setAdjusting(c)} title="Fix the balance to match what you really have">Adjust balance</Button>
+        <Button size="sm" onClick={() => setEditing(c)}>Edit</Button>
       </div>
     </div>
   );
 
   return (
     <>
-      <PageHeader title="Cuentas">
-        <Button variant="primary" onClick={() => setEditando("nueva")}>+ Nueva cuenta</Button>
+      <PageHeader title="Accounts">
+        <Button variant="primary" onClick={() => setEditing("new")}>+ New account</Button>
       </PageHeader>
       <p className="mb-4 text-sm text-muted">
-        Cada cuenta tiene una sola moneda. Si guardas ahorros en USD y en EUR, crea una cuenta para cada una (por ejemplo,
-        «Ahorro USD» y «Ahorro EUR»). Puedes tener efectivo, tarjetas, bancos, inversiones… como prefieras organizarte.
+        Each account has a single currency. If you keep savings in USD and EUR, create one account for each (for example,
+        “Savings USD” and “Savings EUR”). You can have cash, cards, banks, investments… organized however you prefer.
       </p>
       <Card className="mb-5">
-        {activas.length ? activas.map(fila) : <Empty>No tienes cuentas todavía.</Empty>}
+        {active.length ? active.map(row) : <Empty>You have no accounts yet.</Empty>}
       </Card>
-      {archivadas.length > 0 && (
-        <Card title="Archivadas">{archivadas.map(fila)}</Card>
+      {archived.length > 0 && (
+        <Card title="Archived">{archived.map(row)}</Card>
       )}
 
-      <Modal open={!!editando} onClose={() => setEditando(null)} title={editando === "nueva" ? "Nueva cuenta" : "Editar cuenta"}>
-        {editando && <CuentaForm cuenta={editando === "nueva" ? null : editando} onDone={() => setEditando(null)} />}
+      <Modal open={!!editing} onClose={() => setEditing(null)} title={editing === "new" ? "New account" : "Edit account"}>
+        {editing && <AccountForm account={editing === "new" ? null : editing} onDone={() => setEditing(null)} />}
       </Modal>
-      <Modal open={!!ajustando} onClose={() => setAjustando(null)} title="Ajustar saldo">
-        {ajustando && <AjusteForm cuenta={ajustando} onDone={() => setAjustando(null)} />}
+      <Modal open={!!adjusting} onClose={() => setAdjusting(null)} title="Adjust balance">
+        {adjusting && <AdjustmentForm account={adjusting} onDone={() => setAdjusting(null)} />}
       </Modal>
     </>
   );
 }
 
-function CuentaForm({ cuenta, onDone }: { cuenta: Cuenta | null; onDone: () => void }) {
-  const { data: monedas = [] } = useMonedas();
-  const [f, setF] = useState<CuentaIn>(
-    cuenta ?? {
-      nombre: "",
-      tipo: "efectivo",
-      moneda_codigo: monedas.find((m) => m.es_base)?.codigo ?? "USD",
-      saldo_inicial: 0,
-      color: COLORES[0],
-      incluir_en_total: true,
-      archivada: false,
-      orden: 0,
+function AccountForm({ account, onDone }: { account: Account | null; onDone: () => void }) {
+  const { data: currencies = [] } = useCurrencies();
+  const [f, setF] = useState<AccountIn>(
+    account ?? {
+      name: "",
+      type: "cash",
+      currency_code: currencies.find((m) => m.is_base)?.code ?? "USD",
+      initial_balance: 0,
+      color: COLORS[0],
+      include_in_total: true,
+      archived: false,
+      sort_order: 0,
     },
   );
   const [error, setError] = useState<unknown>(null);
-  const set = <K extends keyof CuentaIn>(k: K, v: CuentaIn[K]) => setF((x) => ({ ...x, [k]: v }));
+  const set = <K extends keyof AccountIn>(k: K, v: AccountIn[K]) => setF((x) => ({ ...x, [k]: v }));
 
-  async function guardar(e: React.FormEvent) {
+  async function save(e: React.FormEvent) {
     e.preventDefault();
     try {
-      if (cuenta) await api(`/cuentas/${cuenta.id}`, { method: "PUT", json: f });
-      else await api("/cuentas", { method: "POST", json: f });
-      await refrescarTodo();
+      if (account) await api(`/accounts/${account.id}`, { method: "PUT", json: f });
+      else await api("/accounts", { method: "POST", json: f });
+      await refreshAll();
       onDone();
     } catch (err) {
       setError(err);
     }
   }
 
-  async function borrar() {
-    if (!cuenta) return;
-    const msg = cuenta.num_movimientos
-      ? `Esta cuenta tiene ${cuenta.num_movimientos} movimientos que también se borrarán. Si solo ya no la usas, mejor archívala. ¿Borrar de todos modos?`
-      : "¿Borrar esta cuenta?";
+  async function remove() {
+    if (!account) return;
+    const msg = account.transaction_count
+      ? `This account has ${account.transaction_count} transactions that will also be deleted. If you just don't use it anymore, archive it instead. Delete anyway?`
+      : "Delete this account?";
     if (!confirm(msg)) return;
-    await api(`/cuentas/${cuenta.id}`, { method: "DELETE" });
-    await refrescarTodo();
+    await api(`/accounts/${account.id}`, { method: "DELETE" });
+    await refreshAll();
     onDone();
   }
 
   return (
-    <form onSubmit={guardar} className="flex flex-col gap-3">
-      <Field label="Nombre">
-        <Input required autoFocus value={f.nombre} onChange={(e) => set("nombre", e.target.value)} placeholder="Ej: Tarjeta CUP, Efectivo USD, Ahorro EUR" />
+    <form onSubmit={save} className="flex flex-col gap-3">
+      <Field label="Name">
+        <Input required autoFocus value={f.name} onChange={(e) => set("name", e.target.value)} placeholder="E.g. CUP card, USD cash, EUR savings" />
       </Field>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Tipo">
-          <Select value={f.tipo} onChange={(e) => set("tipo", e.target.value as CuentaIn["tipo"])}>
-            {Object.entries(TIPOS_CUENTA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        <Field label="Type">
+          <Select value={f.type} onChange={(e) => set("type", e.target.value as AccountIn["type"])}>
+            {Object.entries(ACCOUNT_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </Select>
         </Field>
-        <Field label="Moneda" hint={cuenta?.num_movimientos ? "No se puede cambiar: tiene movimientos" : undefined}>
-          <Select value={f.moneda_codigo} disabled={!!cuenta?.num_movimientos} onChange={(e) => set("moneda_codigo", e.target.value)}>
-            {monedas.map((m) => <option key={m.codigo} value={m.codigo}>{m.codigo} — {m.nombre}</option>)}
+        <Field label="Currency" hint={account?.transaction_count ? "Can't be changed: it has transactions" : undefined}>
+          <Select value={f.currency_code} disabled={!!account?.transaction_count} onChange={(e) => set("currency_code", e.target.value)}>
+            {currencies.map((m) => <option key={m.code} value={m.code}>{m.code} — {m.name}</option>)}
           </Select>
         </Field>
       </div>
-      <Field label="Saldo inicial" hint="Lo que tenías en esta cuenta al empezar a usar la app.">
-        <Input type="number" step="0.01" value={f.saldo_inicial} onChange={(e) => set("saldo_inicial", Number(e.target.value))} />
+      <Field label="Initial balance" hint="What you had in this account when you started using the app.">
+        <Input type="number" step="0.01" value={f.initial_balance} onChange={(e) => set("initial_balance", Number(e.target.value))} />
       </Field>
-      <Field label="Color" grupo>
+      <Field label="Color" group>
         <div className="flex gap-2">
-          {COLORES.map((c) => (
+          {COLORS.map((c) => (
             <button
               type="button"
               key={c}
@@ -143,33 +143,33 @@ function CuentaForm({ cuenta, onDone }: { cuenta: Cuenta | null; onDone: () => v
         </div>
       </Field>
       <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={f.incluir_en_total} onChange={(e) => set("incluir_en_total", e.target.checked)} />
-        Sumar al patrimonio total
+        <input type="checkbox" checked={f.include_in_total} onChange={(e) => set("include_in_total", e.target.checked)} />
+        Add to total net worth
       </label>
       <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={f.archivada} onChange={(e) => set("archivada", e.target.checked)} />
-        Archivada (ya no la uso, pero conservo su historial)
+        <input type="checkbox" checked={f.archived} onChange={(e) => set("archived", e.target.checked)} />
+        Archived (I no longer use it, but I keep its history)
       </label>
       <ErrorMsg error={error} />
       <div className="mt-1 flex gap-2">
-        <Button type="submit" variant="primary">Guardar</Button>
-        <Button type="button" onClick={onDone}>Cancelar</Button>
-        {cuenta && <Button type="button" variant="danger" className="ml-auto" onClick={borrar}>Borrar</Button>}
+        <Button type="submit" variant="primary">Save</Button>
+        <Button type="button" onClick={onDone}>Cancel</Button>
+        {account && <Button type="button" variant="danger" className="ml-auto" onClick={remove}>Delete</Button>}
       </div>
     </form>
   );
 }
 
-function AjusteForm({ cuenta, onDone }: { cuenta: Cuenta; onDone: () => void }) {
-  const [real, setReal] = useState(String(Math.round(cuenta.saldo * 100) / 100));
+function AdjustmentForm({ account, onDone }: { account: Account; onDone: () => void }) {
+  const [real, setReal] = useState(String(Math.round(account.balance * 100) / 100));
   const [error, setError] = useState<unknown>(null);
-  const diff = Number(real) - cuenta.saldo;
+  const diff = Number(real) - account.balance;
 
-  async function guardar(e: React.FormEvent) {
+  async function save(e: React.FormEvent) {
     e.preventDefault();
     try {
-      await api(`/cuentas/${cuenta.id}/ajustar`, { method: "POST", json: { saldo_real: Number(real) } });
-      await refrescarTodo();
+      await api(`/accounts/${account.id}/adjust`, { method: "POST", json: { actual_balance: Number(real) } });
+      await refreshAll();
       onDone();
     } catch (err) {
       setError(err);
@@ -177,23 +177,23 @@ function AjusteForm({ cuenta, onDone }: { cuenta: Cuenta; onDone: () => void }) 
   }
 
   return (
-    <form onSubmit={guardar} className="flex flex-col gap-3 text-sm">
+    <form onSubmit={save} className="flex flex-col gap-3 text-sm">
       <p>
-        Saldo según la app en <b>{cuenta.nombre}</b>: <Money value={cuenta.saldo} moneda={cuenta.moneda_codigo} className="font-semibold" />
+        Balance according to the app in <b>{account.name}</b>: <Money value={account.balance} currency={account.currency_code} className="font-semibold" />
       </p>
-      <Field label={`¿Cuánto tienes realmente? (${cuenta.moneda_codigo})`}>
+      <Field label={`How much do you really have? (${account.currency_code})`}>
         <Input type="number" step="0.01" autoFocus value={real} onChange={(e) => setReal(e.target.value)} />
       </Field>
       {Math.abs(diff) >= 0.005 && (
         <p className="text-muted">
-          Se registrará un ajuste de <Money value={Math.abs(diff)} moneda={cuenta.moneda_codigo} signed={diff > 0 ? "pos" : "neg"} />. Los
-          ajustes no cuentan en el análisis de gastos.
+          An adjustment will be recorded for <Money value={Math.abs(diff)} currency={account.currency_code} signed={diff > 0 ? "pos" : "neg"} />. Adjustments
+          don&apos;t count in the spending analysis.
         </p>
       )}
       <ErrorMsg error={error} />
       <div className="flex gap-2">
-        <Button type="submit" variant="primary" disabled={Math.abs(diff) < 0.005}>Ajustar</Button>
-        <Button type="button" onClick={onDone}>Cancelar</Button>
+        <Button type="submit" variant="primary" disabled={Math.abs(diff) < 0.005}>Adjust</Button>
+        <Button type="button" onClick={onDone}>Cancel</Button>
       </div>
     </form>
   );
