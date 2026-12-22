@@ -5,6 +5,7 @@ import { Card, cx, Delta, Dot, Empty, Loading, Money, PageHeader, Progress, Stat
 import { useProjection } from "@/lib/api";
 import { formatMoney, monthName, variation } from "@/lib/format";
 import { useConfig } from "@/lib/api";
+import { useT, useTx } from "@/lib/i18n";
 
 function Row({ label, value, hint }: { label: string; value: React.ReactNode; hint?: string }) {
   return (
@@ -19,6 +20,8 @@ function Row({ label, value, hint }: { label: string; value: React.ReactNode; hi
 }
 
 export default function ProjectionPage() {
+  const t = useT();
+  const tx = useTx();
   const { data: p } = useProjection();
   const { data: config } = useConfig();
   if (!p || !config) return <Loading />;
@@ -29,7 +32,7 @@ export default function ProjectionPage() {
 
   return (
     <>
-      <PageHeader title="Projection" />
+      <PageHeader title={t("projection.projection")} />
 
       {p.alerts.length > 0 && (
         <div className="mb-5 space-y-2">
@@ -44,7 +47,7 @@ export default function ProjectionPage() {
               )}
             >
               {a.level === "warning" ? "⚠️ " : a.level === "good" ? "👍 " : "💡 "}
-              {a.text}
+              {t(`alerts.${a.code}`, { ...a.params, name: a.params.name ? tx("data", a.params.name) : "" })}
             </div>
           ))}
         </div>
@@ -52,64 +55,64 @@ export default function ProjectionPage() {
 
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat
-          label={`Estimated spending for ${monthName(p.month, true)}`}
+          label={t("projection.estimated_spending_for", { month: monthName(p.month, true) })}
           value={formatMoney(p.projected_month_end, base)}
           tone="neg"
-          sub={p.avg_expenses_3m !== null ? <><Delta pct={variation(p.projected_month_end, p.avg_expenses_3m)} /> vs your average</> : "No history yet"}
+          sub={p.avg_expenses_3m !== null ? <><Delta pct={variation(p.projected_month_end, p.avg_expenses_3m)} /> {t("projection.vs_your_average")}</> : t("projection.no_history_yet")}
         />
-        <Stat label="Expected monthly savings" value={formatMoney(p.expected_monthly_savings, base)} tone={p.expected_monthly_savings >= 0 ? "pos" : "neg"} sub="Expected income − expected spending" />
-        <Stat label="Net worth in 12 months" value={formatMoney(final.net_worth, base)} sub={<>Today: {formatMoney(p.current_net_worth, base)}</>} />
+        <Stat label={t("projection.expected_monthly_savings")} value={formatMoney(p.expected_monthly_savings, base)} tone={p.expected_monthly_savings >= 0 ? "pos" : "neg"} sub={t("projection.expected_income_expected_spending")} />
+        <Stat label={t("projection.net_worth_in_12_months")} value={formatMoney(final.net_worth, base)} sub={<>{t("projection.today")} {formatMoney(p.current_net_worth, base)}</>} />
         <Stat
-          label="Runway"
+          label={t("projection.runway")}
           value={p.months_of_runway === null ? "—" : `${p.months_of_runway.toLocaleString("en-US", { maximumFractionDigits: 1 })} months`}
-          sub="How long your savings would last with no income"
+          sub={t("projection.how_long_your_savings_would")}
         />
       </div>
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <Card title="This month">
+        <Card title={t("projection.this_month")}>
           <div className="mb-1 flex justify-between text-xs text-muted">
-            <span>Spent: {formatMoney(p.spent, base)}</span>
-            <span>Estimated: {formatMoney(p.projected_month_end, base)}</span>
+            <span>{t("projection.spent")} {formatMoney(p.spent, base)}</span>
+            <span>{t("projection.estimated")} {formatMoney(p.projected_month_end, base)}</span>
           </div>
           <Progress pct={pctSpent} color="var(--neg)" />
           <div className="mt-1 mb-3 text-xs text-muted">
-            Day {p.days_elapsed} of {p.days_in_month} ({progressPct.toFixed(0)}% of the month)
+            {t("projection.day_of_of_the_month", { day: p.days_elapsed, total: p.days_in_month, pct: progressPct.toFixed(0) })}
           </div>
-          <Row label="Spent so far" value={formatMoney(p.spent, base)} />
+          <Row label={t("projection.spent_so_far")} value={formatMoney(p.spent, base)} />
           <Row
-            label="Variable spending pace"
-            hint="Daily spending not counting recurring items"
-            value={`${formatMoney(p.variable_daily_pace, base)}/day`}
+            label={t("projection.variable_spending_pace")}
+            hint={t("projection.daily_spending_not_counting_recurring")}
+            value={t("projection.day", { amount: formatMoney(p.variable_daily_pace, base) })}
           />
-          <Row label="Recurring items still to pay" value={formatMoney(p.pending_recurring_expenses, base)} />
+          <Row label={t("projection.recurring_items_still_to_pay")} value={formatMoney(p.pending_recurring_expenses, base)} />
           <Row
-            label="If you keep this pace, you'll spend"
-            hint="Spent + pending recurring + variable pace × remaining days"
+            label={t("projection.if_you_keep_this_pace")}
+            hint={t("projection.spent_pending_recurring_variable_pace")}
             value={<span className="text-neg">{formatMoney(p.projected_month_end, base)}</span>}
           />
-          <Row label="Earned this month" value={<span className="text-pos">{formatMoney(p.earned, base)}</span>} />
+          <Row label={t("projection.earned_this_month")} value={<span className="text-pos">{formatMoney(p.earned, base)}</span>} />
           {p.pending_recurring_income > 0 && (
-            <Row label="Recurring income still to arrive" value={formatMoney(p.pending_recurring_income, base)} />
+            <Row label={t("projection.recurring_income_still_to_arrive")} value={formatMoney(p.pending_recurring_income, base)} />
           )}
         </Card>
 
-        <Card title="Long term">
+        <Card title={t("projection.long_term")}>
           {p.avg_expenses_3m !== null ? (
             <>
-              <Row label={`Average monthly spending (last ${Math.min(3, p.months_with_history)} months)`} value={formatMoney(p.avg_expenses_3m, base)} />
+              <Row label={t("projection.average_monthly_spending_last_months", { n: Math.min(3, p.months_with_history) })} value={formatMoney(p.avg_expenses_3m, base)} />
               {p.avg_expenses_6m !== null && p.months_with_history > 3 && (
-                <Row label={`Average spending (last ${p.months_with_history} months)`} value={formatMoney(p.avg_expenses_6m, base)} />
+                <Row label={t("projection.average_spending_last_months", { n: p.months_with_history })} value={formatMoney(p.avg_expenses_6m, base)} />
               )}
-              <Row label="Average monthly income" value={formatMoney(p.avg_income_3m, base)} />
+              <Row label={t("projection.average_monthly_income")} value={formatMoney(p.avg_income_3m, base)} />
               {p.monthly_trend !== null && (
                 <Row
-                  label="Spending trend"
-                  hint="How much your spending rises or falls each month (linear regression)"
+                  label={t("projection.spending_trend")}
+                  hint={t("projection.how_much_your_spending_rises")}
                   value={
                     <span className={p.monthly_trend > 0 ? "text-neg" : "text-pos"}>
                       {p.monthly_trend > 0 ? "▲ +" : "▼ "}
-                      {formatMoney(p.monthly_trend, base)}/month
+                      {t("projection.month", { amount: formatMoney(p.monthly_trend, base) })}
                     </span>
                   }
                 />
@@ -117,44 +120,42 @@ export default function ProjectionPage() {
             </>
           ) : (
             <p className="mb-2 text-sm text-muted">
-              There are no previous full months yet; estimates use only the current month. With 3 or more months of data
-              they will be much more reliable.
+              {t("projection.no_history_help")}
             </p>
           )}
-          <Row label="Estimated spending in 12 months" value={formatMoney(p.expenses_12_months, base)} />
+          <Row label={t("projection.estimated_spending_in_12_months")} value={formatMoney(p.expenses_12_months, base)} />
           <Row
-            label="Estimated savings in 12 months"
+            label={t("projection.estimated_savings_in_12_months")}
             value={<span className={p.savings_12_months < 0 ? "text-neg" : "text-pos"}>{formatMoney(p.savings_12_months, base)}</span>}
           />
-          <Row label="Fixed expenses (recurring) per month" value={formatMoney(p.monthly_expense_commitments, base)} />
-          <Row label="Fixed income (recurring) per month" value={formatMoney(p.monthly_income_commitments, base)} />
+          <Row label={t("projection.fixed_expenses_recurring_per_month")} value={formatMoney(p.monthly_expense_commitments, base)} />
+          <Row label={t("projection.fixed_income_recurring_per_month")} value={formatMoney(p.monthly_income_commitments, base)} />
         </Card>
 
-        <Card title="Projected net worth (12 months)" className="lg:col-span-2">
+        <Card title={t("projection.projected_net_worth_12_months")} className="lg:col-span-2">
           <NetWorthChart data={p.net_worth_series} currency={base} />
           <p className="mt-2 text-xs text-muted">
-            Assuming that each month you earn {formatMoney(p.expected_monthly_income, base)} and spend{" "}
-            {formatMoney(p.expected_monthly_expenses, base)}. Calculated with current exchange rates.
+            {t("projection.assuming_that_each_month_you", { income: formatMoney(p.expected_monthly_income, base), expenses: formatMoney(p.expected_monthly_expenses, base) })}
           </p>
         </Card>
 
-        <Card title="Projection by category (this month)" className="lg:col-span-2">
+        <Card title={t("projection.projection_by_category_this_month")} className="lg:col-span-2">
           {p.categories.length ? (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="text-left text-xs text-muted">
                   <tr>
-                    <th className="py-1 font-medium">Category</th>
-                    <th className="py-1 text-right font-medium">So far</th>
-                    <th className="py-1 text-right font-medium">At this pace</th>
-                    <th className="py-1 text-right font-medium">3m average</th>
-                    <th className="py-1 text-right font-medium">Difference</th>
+                    <th className="py-1 font-medium">{t("common.category")}</th>
+                    <th className="py-1 text-right font-medium">{t("projection.so_far")}</th>
+                    <th className="py-1 text-right font-medium">{t("projection.at_this_pace")}</th>
+                    <th className="py-1 text-right font-medium">{t("projection.3m_average")}</th>
+                    <th className="py-1 text-right font-medium">{t("projection.difference")}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {p.categories.map((c) => (
                     <tr key={c.category_id} className="border-t border-line">
-                      <td className="py-2"><span className="flex items-center gap-2"><Dot color={c.color} />{c.icon} {c.name}</span></td>
+                      <td className="py-2"><span className="flex items-center gap-2"><Dot color={c.color} />{c.icon} {tx("data", c.name)}</span></td>
                       <td className="py-2 text-right"><Money value={c.total} /></td>
                       <td className="py-2 text-right font-medium"><Money value={c.projected} /></td>
                       <td className="py-2 text-right text-muted">{c.avg_3m !== null ? <Money value={c.avg_3m} /> : "—"}</td>
@@ -165,7 +166,7 @@ export default function ProjectionPage() {
               </table>
             </div>
           ) : (
-            <Empty>No expenses this month yet.</Empty>
+            <Empty>{t("projection.no_expenses_this_month_yet")}</Empty>
           )}
         </Card>
       </div>

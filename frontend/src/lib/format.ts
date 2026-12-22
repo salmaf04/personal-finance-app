@@ -1,5 +1,15 @@
-const nf = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "always" });
-const compactNf = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+let locale = "en-US";
+let nf = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "always" });
+let compactNf = new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 });
+
+/** Switches number/date formatting to the given UI language ("en" | "es"). */
+export function setFormatLocale(lang: string) {
+  const next = lang === "es" ? "es" : "en-US";
+  if (next === locale) return;
+  locale = next;
+  nf = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "always" });
+  compactNf = new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 });
+}
 
 export function formatMoney(n: number | null | undefined, currency?: string): string {
   const s = nf.format(n ?? 0);
@@ -36,7 +46,7 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 export function monthName(key: string, long = false): string {
   const [y, m] = key.split("-").map(Number);
   if (long) {
-    const s = new Date(y, m - 1, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" });
+    const s = new Date(y, m - 1, 1).toLocaleDateString(locale, { month: "long", year: "numeric" });
     return s.charAt(0).toUpperCase() + s.slice(1);
   }
   return `${MONTHS[m - 1]} ${String(y).slice(2)}`;
@@ -44,7 +54,7 @@ export function monthName(key: string, long = false): string {
 
 export function longDate(iso: string): string {
   const [y, m, d] = iso.split("-").map(Number);
-  const s = new Date(y, m - 1, d).toLocaleDateString("en-US", {
+  const s = new Date(y, m - 1, d).toLocaleDateString(locale, {
     weekday: "long",
     day: "numeric",
     month: "long",
@@ -55,7 +65,7 @@ export function longDate(iso: string): string {
 
 export function shortDate(iso: string): string {
   const [y, m, d] = iso.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" });
+  return new Date(y, m - 1, d).toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric" });
 }
 
 export function variation(current: number, before: number | null | undefined): number | null {
@@ -64,17 +74,17 @@ export function variation(current: number, before: number | null | undefined): n
 }
 
 export const ACCOUNT_TYPES: Record<string, string> = {
-  cash: "Cash",
-  bank: "Bank",
-  card: "Card",
-  savings: "Savings",
-  investment: "Investment",
-  other: "Other",
+  cash: "accountTypes.cash",
+  bank: "accountTypes.bank",
+  card: "accountTypes.card",
+  savings: "accountTypes.savings",
+  investment: "accountTypes.investment",
+  other: "accountTypes.other",
 };
 
 export const FREQUENCIES: Record<string, string> = {
-  weekly: "Weekly",
-  biweekly: "Biweekly",
-  monthly: "Monthly",
-  yearly: "Yearly",
+  weekly: "frequencies.weekly",
+  biweekly: "frequencies.biweekly",
+  monthly: "frequencies.monthly",
+  yearly: "frequencies.yearly",
 };

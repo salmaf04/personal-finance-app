@@ -5,10 +5,12 @@ import { Badge, Button, Card, Dot, Empty, ErrorMsg, Field, Input, Loading, Modal
 import { api, refreshAll, useConfig, useAccounts, useCurrencies } from "@/lib/api";
 import { formatMoney, ACCOUNT_TYPES } from "@/lib/format";
 import type { Account, AccountIn } from "@/lib/types";
+import { useT, useTx } from "@/lib/i18n";
 
 const COLORS = ["#3d6df2", "#18a058", "#e8590c", "#9b51e0", "#d6336c", "#0ca5b0", "#e2b93b", "#6b7280"];
 
 export default function AccountsPage() {
+  const t = useT();
   const { data: accounts } = useAccounts();
   const { data: config } = useConfig();
   const [editing, setEditing] = useState<Account | "new" | null>(null);
@@ -24,8 +26,8 @@ export default function AccountsPage() {
       <Dot color={c.color} />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2 font-medium">
-          {c.name} <Badge>{c.currency_code}</Badge> <Badge>{ACCOUNT_TYPES[c.type]}</Badge>
-          {!c.include_in_total && <Badge>Not counted in total</Badge>}
+          {c.name} <Badge>{c.currency_code}</Badge> <Badge>{t(ACCOUNT_TYPES[c.type])}</Badge>
+          {!c.include_in_total && <Badge>{t("accounts.not_counted_in_total")}</Badge>}
         </div>
         <div className="text-xs text-muted">
           {c.transaction_count} transactions · initial balance {formatMoney(c.initial_balance, c.currency_code)}
@@ -36,32 +38,31 @@ export default function AccountsPage() {
         {c.currency_code !== base && <div className="num text-xs text-muted">≈ {formatMoney(c.base_balance, base)}</div>}
       </div>
       <div className="flex gap-1">
-        <Button size="sm" onClick={() => setAdjusting(c)} title="Fix the balance to match what you really have">Adjust balance</Button>
-        <Button size="sm" onClick={() => setEditing(c)}>Edit</Button>
+        <Button size="sm" onClick={() => setAdjusting(c)} title={t("accounts.fix_the_balance_to_match")}>{t("accounts.adjust_balance")}</Button>
+        <Button size="sm" onClick={() => setEditing(c)}>{t("common.edit")}</Button>
       </div>
     </div>
   );
 
   return (
     <>
-      <PageHeader title="Accounts">
-        <Button variant="primary" onClick={() => setEditing("new")}>+ New account</Button>
+      <PageHeader title={t("accounts.accounts")}>
+        <Button variant="primary" onClick={() => setEditing("new")}>{t("accounts.new_account")}</Button>
       </PageHeader>
       <p className="mb-4 text-sm text-muted">
-        Each account has a single currency. If you keep savings in USD and EUR, create one account for each (for example,
-        “Savings USD” and “Savings EUR”). You can have cash, cards, banks, investments… organized however you prefer.
+        {t("accounts.each_account_has_a_single")}
       </p>
       <Card className="mb-5">
-        {active.length ? active.map(row) : <Empty>You have no accounts yet.</Empty>}
+        {active.length ? active.map(row) : <Empty>{t("accounts.you_have_no_accounts_yet")}</Empty>}
       </Card>
       {archived.length > 0 && (
-        <Card title="Archived">{archived.map(row)}</Card>
+        <Card title={t("accounts.archived")}>{archived.map(row)}</Card>
       )}
 
       <Modal open={!!editing} onClose={() => setEditing(null)} title={editing === "new" ? "New account" : "Edit account"}>
         {editing && <AccountForm account={editing === "new" ? null : editing} onDone={() => setEditing(null)} />}
       </Modal>
-      <Modal open={!!adjusting} onClose={() => setAdjusting(null)} title="Adjust balance">
+      <Modal open={!!adjusting} onClose={() => setAdjusting(null)} title={t("accounts.adjust_balance")}>
         {adjusting && <AdjustmentForm account={adjusting} onDone={() => setAdjusting(null)} />}
       </Modal>
     </>
@@ -69,6 +70,8 @@ export default function AccountsPage() {
 }
 
 function AccountForm({ account, onDone }: { account: Account | null; onDone: () => void }) {
+  const t = useT();
+  const tx = useTx();
   const { data: currencies = [] } = useCurrencies();
   const [f, setF] = useState<AccountIn>(
     account ?? {
@@ -100,8 +103,8 @@ function AccountForm({ account, onDone }: { account: Account | null; onDone: () 
   async function remove() {
     if (!account) return;
     const msg = account.transaction_count
-      ? `This account has ${account.transaction_count} transactions that will also be deleted. If you just don't use it anymore, archive it instead. Delete anyway?`
-      : "Delete this account?";
+      ? t("accounts.this_account_has_transactions_that", { n: account.transaction_count })
+      : t("accounts.delete_this_account");
     if (!confirm(msg)) return;
     await api(`/accounts/${account.id}`, { method: "DELETE" });
     await refreshAll();
@@ -110,25 +113,25 @@ function AccountForm({ account, onDone }: { account: Account | null; onDone: () 
 
   return (
     <form onSubmit={save} className="flex flex-col gap-3">
-      <Field label="Name">
-        <Input required autoFocus value={f.name} onChange={(e) => set("name", e.target.value)} placeholder="E.g. CUP card, USD cash, EUR savings" />
+      <Field label={t("common.name")}>
+        <Input required autoFocus value={f.name} onChange={(e) => set("name", e.target.value)} placeholder={t("accounts.e_g_cup_card_usd")} />
       </Field>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Type">
+        <Field label={t("common.type")}>
           <Select value={f.type} onChange={(e) => set("type", e.target.value as AccountIn["type"])}>
-            {Object.entries(ACCOUNT_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            {Object.entries(ACCOUNT_TYPES).map(([k, v]) => <option key={k} value={k}>{t(v)}</option>)}
           </Select>
         </Field>
-        <Field label="Currency" hint={account?.transaction_count ? "Can't be changed: it has transactions" : undefined}>
+        <Field label={t("accounts.currency")} hint={account?.transaction_count ? t("accounts.can_t_be_changed_it") : undefined}>
           <Select value={f.currency_code} disabled={!!account?.transaction_count} onChange={(e) => set("currency_code", e.target.value)}>
-            {currencies.map((m) => <option key={m.code} value={m.code}>{m.code} — {m.name}</option>)}
+            {currencies.map((m) => <option key={m.code} value={m.code}>{m.code} — {tx("data", m.name)}</option>)}
           </Select>
         </Field>
       </div>
-      <Field label="Initial balance" hint="What you had in this account when you started using the app.">
+      <Field label={t("accounts.initial_balance")} hint={t("accounts.what_you_had_in_this")}>
         <Input type="number" step="0.01" value={f.initial_balance} onChange={(e) => set("initial_balance", Number(e.target.value))} />
       </Field>
-      <Field label="Color" group>
+      <Field label={t("common.color")} group>
         <div className="flex gap-2">
           {COLORS.map((c) => (
             <button
@@ -144,23 +147,24 @@ function AccountForm({ account, onDone }: { account: Account | null; onDone: () 
       </Field>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={f.include_in_total} onChange={(e) => set("include_in_total", e.target.checked)} />
-        Add to total net worth
+        {t("accounts.add_to_total_net_worth")}
       </label>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={f.archived} onChange={(e) => set("archived", e.target.checked)} />
-        Archived (I no longer use it, but I keep its history)
+        {t("accounts.archived_i_no_longer_use")}
       </label>
       <ErrorMsg error={error} />
       <div className="mt-1 flex gap-2">
-        <Button type="submit" variant="primary">Save</Button>
-        <Button type="button" onClick={onDone}>Cancel</Button>
-        {account && <Button type="button" variant="danger" className="ml-auto" onClick={remove}>Delete</Button>}
+        <Button type="submit" variant="primary">{t("common.save")}</Button>
+        <Button type="button" onClick={onDone}>{t("common.cancel")}</Button>
+        {account && <Button type="button" variant="danger" className="ml-auto" onClick={remove}>{t("common.delete")}</Button>}
       </div>
     </form>
   );
 }
 
 function AdjustmentForm({ account, onDone }: { account: Account; onDone: () => void }) {
+  const t = useT();
   const [real, setReal] = useState(String(Math.round(account.balance * 100) / 100));
   const [error, setError] = useState<unknown>(null);
   const diff = Number(real) - account.balance;
@@ -179,21 +183,20 @@ function AdjustmentForm({ account, onDone }: { account: Account; onDone: () => v
   return (
     <form onSubmit={save} className="flex flex-col gap-3 text-sm">
       <p>
-        Balance according to the app in <b>{account.name}</b>: <Money value={account.balance} currency={account.currency_code} className="font-semibold" />
+        {t("accounts.balance_according_to_the_app")} <b>{account.name}</b>: <Money value={account.balance} currency={account.currency_code} className="font-semibold" />
       </p>
-      <Field label={`How much do you really have? (${account.currency_code})`}>
+      <Field label={t("accounts.how_much_do_you_really", { currency: account.currency_code })}>
         <Input type="number" step="0.01" autoFocus value={real} onChange={(e) => setReal(e.target.value)} />
       </Field>
       {Math.abs(diff) >= 0.005 && (
         <p className="text-muted">
-          An adjustment will be recorded for <Money value={Math.abs(diff)} currency={account.currency_code} signed={diff > 0 ? "pos" : "neg"} />. Adjustments
-          don&apos;t count in the spending analysis.
+          {t("accounts.an_adjustment_will_be_recorded")} <Money value={Math.abs(diff)} currency={account.currency_code} signed={diff > 0 ? "pos" : "neg"} />. {t("accounts.adjustments_dont_count")}
         </p>
       )}
       <ErrorMsg error={error} />
       <div className="flex gap-2">
-        <Button type="submit" variant="primary" disabled={Math.abs(diff) < 0.005}>Adjust</Button>
-        <Button type="button" onClick={onDone}>Cancel</Button>
+        <Button type="submit" variant="primary" disabled={Math.abs(diff) < 0.005}>{t("accounts.adjust")}</Button>
+        <Button type="button" onClick={onDone}>{t("common.cancel")}</Button>
       </div>
     </form>
   );

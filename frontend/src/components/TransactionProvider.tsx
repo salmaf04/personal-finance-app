@@ -6,6 +6,7 @@ import { api, refreshAll, useCategories, useAccounts, useCurrencies } from "@/li
 import { formatMoney, todayISO } from "@/lib/format";
 import type { Transaction, TransactionIn, TransactionType } from "@/lib/types";
 import { Button, cx, ErrorMsg, Field, Input, Modal, Select } from "./ui";
+import { useT, useTx } from "@/lib/i18n";
 
 type OpenForm = (txn?: Transaction | Partial<TransactionIn>) => void;
 const Ctx = createContext<OpenForm>(() => {});
@@ -14,6 +15,7 @@ const Ctx = createContext<OpenForm>(() => {});
 export const useNewTransaction = () => useContext(Ctx);
 
 export function TransactionProvider({ children }: { children: ReactNode }) {
+  const t = useT();
   const [formState, setFormState] = useState<{ open: boolean; txn?: Transaction | Partial<TransactionIn>; key: number }>({
     open: false,
     key: 0,
@@ -26,7 +28,7 @@ export function TransactionProvider({ children }: { children: ReactNode }) {
       <Modal
         open={formState.open}
         onClose={close}
-        title={formState.txn && "id" in formState.txn ? "Edit transaction" : "New transaction"}
+        title={formState.txn && "id" in formState.txn ? t("transactionForm.edit_transaction") : t("common.new_transaction_2")}
       >
         <TransactionForm key={formState.key} initial={formState.txn} onDone={close} />
       </Modal>
@@ -35,6 +37,8 @@ export function TransactionProvider({ children }: { children: ReactNode }) {
 }
 
 function TransactionForm({ initial, onDone }: { initial?: Transaction | Partial<TransactionIn>; onDone: () => void }) {
+  const t = useT();
+  const tx = useTx();
   const { data: accounts = [], isLoading: loadingAccounts } = useAccounts();
   const { data: categories = [] } = useCategories();
   const { data: currencies = [] } = useCurrencies();
@@ -65,19 +69,19 @@ function TransactionForm({ initial, onDone }: { initial?: Transaction | Partial<
   // Suggested destination amount based on current rates.
   const suggested = useMemo(() => {
     if (!account || !destination || !amount) return "";
-    const t = (code: string) => currencies.find((m) => m.code === code)?.current_rate ?? 1;
-    const v = (Number(amount) / t(account.currency_code)) * t(destination.currency_code);
+    const rateOf = (code: string) => currencies.find((m) => m.code === code)?.current_rate ?? 1;
+    const v = (Number(amount) / rateOf(account.currency_code)) * rateOf(destination.currency_code);
     return String(Math.round(v * 100) / 100);
   }, [account, destination, amount, currencies]);
   const finalDestinationAmount = destinationManual ? destinationAmount : suggested;
 
-  if (loadingAccounts) return <div className="py-6 text-center text-sm text-muted">Loading…</div>;
+  if (loadingAccounts) return <div className="py-6 text-center text-sm text-muted">{t("common.loading")}</div>;
   if (!accounts.length) {
     return (
       <div className="space-y-4 text-sm">
-        <p>You first need to create at least one account.</p>
+        <p>{t("transactionForm.you_first_need_to_create")}</p>
         <Link href="/accounts" className="font-medium text-primary underline" onClick={onDone}>
-          Go to Accounts →
+          {t("transactionForm.go_to_accounts")}
         </Link>
       </div>
     );
@@ -110,7 +114,7 @@ function TransactionForm({ initial, onDone }: { initial?: Transaction | Partial<
   }
 
   async function remove() {
-    if (!editing || !confirm("Delete this transaction?")) return;
+    if (!editing || !confirm(t("transactionForm.delete_this_transaction"))) return;
     await api(`/transactions/${editing.id}`, { method: "DELETE" });
     await refreshAll();
     onDone();
@@ -119,29 +123,29 @@ function TransactionForm({ initial, onDone }: { initial?: Transaction | Partial<
   return (
     <form onSubmit={save} className="flex flex-col gap-3">
       <div className="grid grid-cols-3 overflow-hidden rounded-lg border border-line text-sm">
-        {(["expense", "income", "transfer"] as const).map((t) => (
+        {(["expense", "income", "transfer"] as const).map((kind) => (
           <button
             type="button"
-            key={t}
-            onClick={() => setType(t)}
+            key={kind}
+            onClick={() => setType(kind)}
             className={cx(
               "cursor-pointer py-2 font-medium",
-              type === t
-                ? t === "expense"
+              type === kind
+                ? kind === "expense"
                   ? "bg-neg text-white"
-                  : t === "income"
+                  : kind === "income"
                     ? "bg-pos text-white"
                     : "bg-primary text-primary-fg"
                 : "text-muted hover:bg-surface-2",
             )}
           >
-            {t === "expense" ? "Expense" : t === "income" ? "Income" : "Transfer"}
-          </button>
-        ))}
+            {kind === "expense" ? t("common.expense") : kind === "income" ? t("common.income_one") : t("common.transfer")}
+        </button>
+      ))}
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        <Field label={`Amount${account ? ` (${account.currency_code})` : ""}`}>
+        <Field label={account ? t("common.amount_2", { currency: account.currency_code }) : t("common.amount")}>
           <Input
             type="number"
             step="0.01"
@@ -154,12 +158,12 @@ function TransactionForm({ initial, onDone }: { initial?: Transaction | Partial<
             className="text-lg font-semibold"
           />
         </Field>
-        <Field label="Date">
+        <Field label={t("common.date")}>
           <Input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
         </Field>
       </div>
 
-      <Field label={type === "transfer" ? "From account" : "Account"}>
+      <Field label={type === "transfer" ? t("transactionForm.from_account") : t("common.account")}>
         <Select value={accountEffective} onChange={(e) => setAccountId(Number(e.target.value))} required>
           {active.map((c) => (
             <option key={c.id} value={c.id}>
@@ -171,7 +175,7 @@ function TransactionForm({ initial, onDone }: { initial?: Transaction | Partial<
 
       {type === "transfer" ? (
         <>
-          <Field label="To account">
+          <Field label={t("transactionForm.to_account")}>
             <Select value={destinationEffective} onChange={(e) => { setDestinationId(Number(e.target.value)); setDestinationManual(false); }} required>
               {active.map((c) => (
                 <option key={c.id} value={c.id} disabled={c.id === accountEffective}>
@@ -182,8 +186,8 @@ function TransactionForm({ initial, onDone }: { initial?: Transaction | Partial<
           </Field>
           {exchange && (
             <Field
-              label={`Received amount (${destination!.currency_code})`}
-              hint="Calculated with your current rate. Change it if you received a different amount (the real exchange rate)."
+              label={t("transactionForm.received_amount", { currency: destination!.currency_code })}
+              hint={t("transactionForm.calculated_with_your_current_rate")}
             >
               <Input
                 type="number"
@@ -194,7 +198,7 @@ function TransactionForm({ initial, onDone }: { initial?: Transaction | Partial<
               />
               {amount && finalDestinationAmount && (
                 <span className="text-xs text-muted">
-                  Effective rate: 1 {account!.currency_code} = {(Number(finalDestinationAmount) / Number(amount)).toFixed(4)}{" "}
+                  {t("transactionForm.effective_rate_1")} {account!.currency_code} = {(Number(finalDestinationAmount) / Number(amount)).toFixed(4)}{" "}
                   {destination!.currency_code}
                 </span>
               )}
@@ -202,7 +206,7 @@ function TransactionForm({ initial, onDone }: { initial?: Transaction | Partial<
           )}
         </>
       ) : (
-        <Field label="Category" group>
+        <Field label={t("common.category")} group>
           <div className="flex flex-wrap gap-1.5">
             {cats.map((c) => (
               <button
@@ -215,27 +219,27 @@ function TransactionForm({ initial, onDone }: { initial?: Transaction | Partial<
                 )}
                 style={catSel === c.id ? { background: c.color, borderColor: c.color } : undefined}
               >
-                {c.icon} {c.name}
+                {c.icon} {tx("data", c.name)}
               </button>
             ))}
           </div>
         </Field>
       )}
 
-      <Field label="Note (optional)">
-        <Input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder="E.g. groceries, gas, gift…" />
+      <Field label={t("transactionForm.note_optional")}>
+        <Input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder={t("transactionForm.e_g_groceries_gas_gift")} />
       </Field>
 
       <ErrorMsg error={error} />
 
       <div className="mt-1 flex flex-wrap gap-2">
         <Button type="submit" variant="primary" disabled={saving}>
-          {saving ? "Saving…" : "Save"}
+          {saving ? t("transactionForm.saving") : t("common.save")}
         </Button>
-        <Button type="button" onClick={onDone}>Cancel</Button>
+        <Button type="button" onClick={onDone}>{t("common.cancel")}</Button>
         {editing && (
           <Button type="button" variant="danger" className="ml-auto" onClick={remove}>
-            Delete
+            {t("common.delete")}
           </Button>
         )}
       </div>

@@ -15,6 +15,10 @@ from .dates import TIMES_PER_MONTH, add_months, advance_date, days_in_month, mon
 
 ZERO = Decimal(0)
 
+def _alert(level: str, code: str, text: str, **params: str) -> dict:
+    """`text` is English; `code` + `params` let clients render it in their own language."""
+    return {"level": level, "code": code, "text": text, "params": params}
+
 
 # ---------------------------------------------------------------- balances
 def balances(db: Session) -> dict[int, Decimal]:
@@ -270,30 +274,31 @@ class Analyzer:
         if expense_avg and elapsed >= 5:
             d = (proj_month - expense_avg) / expense_avg
             if d > Decimal("0.1"):
-                out.append({"level": "warning", "text": f"You're on track to spend {d * 100:.0f}% more than your monthly average."})
+                out.append(_alert("warning", "over_average", f"You're on track to spend {d * 100:.0f}% more than your monthly average.", pct=f"{d * 100:.0f}"))
             elif d < Decimal("-0.1"):
-                out.append({"level": "good", "text": f"You're on track to spend {-d * 100:.0f}% less than your monthly average."})
+                out.append(_alert("good", "under_average", f"You're on track to spend {-d * 100:.0f}% less than your monthly average.", pct=f"{-d * 100:.0f}"))
         for c in cats:
             avg = c["avg_3m"]
             if not avg or not expense_avg or elapsed < 7:
                 continue
             # Only warn if it grows >30% and the difference is relevant (>3% of monthly spending).
             if c["projected"] > avg * Decimal("1.3") and c["projected"] - avg > expense_avg * Decimal("0.03"):
+                pct = f"{c['projected'] / avg * 100 - 100:.0f}"
                 out.append(
-                    {"level": "warning", "text": f"{c['name']}: at this pace you'll spend {c['projected'] / avg * 100 - 100:.0f}% more than your average."}
+                    _alert("warning", "category_over_average", f"{c['name']}: at this pace you'll spend {pct}% more than your average.", name=c["name"], pct=pct)
                 )
         if cats:
             top = cats[0]
-            out.append({"level": "info", "text": f"Your biggest expense this month is {top['name']} ({top['percentage']:.0f}% of the total)."})
+            out.append(_alert("info", "top_category", f"Your biggest expense this month is {top['name']} ({top['percentage']:.0f}% of the total).", name=top["name"], pct=f"{top['percentage']:.0f}"))
         if net < 0:
-            out.append({"level": "warning", "text": "At the current pace you spend more than you earn: your net worth will keep falling."})
+            out.append(_alert("warning", "negative_flow", "At the current pace you spend more than you earn: your net worth will keep falling."))
         if runway is not None and runway < 3:
-            out.append({"level": "warning", "text": f"Your current money covers only {runway:.1f} months of expenses."})
+            out.append(_alert("warning", "low_runway", f"Your current money covers only {runway:.1f} months of expenses.", months=f"{runway:.1f}"))
         for p in self.budget_statuses(self.today.replace(day=1)):
             if p["status"] == "exceeded":
-                out.append({"level": "warning", "text": f"You exceeded the budget for {p['category']}."})
+                out.append(_alert("warning", "budget_exceeded", f"You exceeded the budget for {p['category']}.", name=p["category"]))
             elif p["status"] == "on_track_to_exceed":
-                out.append({"level": "warning", "text": f"You're on track to exceed the budget for {p['category']}."})
+                out.append(_alert("warning", "budget_on_track_to_exceed", f"You're on track to exceed the budget for {p['category']}.", name=p["category"]))
         return out
 
     # ------------------------------------------------ budgets

@@ -151,7 +151,9 @@ export interface MonthAnalysis {
 
 export interface Alert {
   level: "warning" | "good" | "info";
+  code: string;
   text: string;
+  params: Record<string, string>;
 }
 
 export interface Projection {

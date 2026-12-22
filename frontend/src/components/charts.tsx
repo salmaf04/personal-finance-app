@@ -17,6 +17,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { useT } from "@/lib/i18n";
 import { compact, formatMoney, monthName } from "@/lib/format";
 import type { CategoryTotal, TrendPoint } from "@/lib/types";
 
@@ -34,6 +35,7 @@ const tooltipStyle = {
 };
 
 export function TrendChart({ data, currency, height = 260 }: { data: TrendPoint[]; currency: string; height?: number }) {
+  const t = useT();
   return (
     <ResponsiveContainer width="100%" height={height}>
       <BarChart data={data} margin={{ top: 8, right: 4, left: 0, bottom: 0 }} barGap={2}>
@@ -46,8 +48,8 @@ export function TrendChart({ data, currency, height = 260 }: { data: TrendPoint[
           formatter={(v, name) => [formatMoney(Number(v), currency), name]}
         />
         <Legend wrapperStyle={{ fontSize: 13 }} />
-        <Bar dataKey="income" name="Income" fill="var(--pos)" radius={[4, 4, 0, 0]} maxBarSize={28} />
-        <Bar dataKey="expenses" name="Expenses" fill="var(--neg)" radius={[4, 4, 0, 0]} maxBarSize={28} />
+        <Bar dataKey="income" name={t("charts.income")} fill="var(--pos)" radius={[4, 4, 0, 0]} maxBarSize={28} />
+        <Bar dataKey="expenses" name={t("charts.expenses")} fill="var(--neg)" radius={[4, 4, 0, 0]} maxBarSize={28} />
       </BarChart>
     </ResponsiveContainer>
   );
@@ -81,6 +83,7 @@ export function PaceChart({
   daysInMonth: number;
   currency: string;
 }) {
+  const t = useT();
   const data = Array.from({ length: daysInMonth }, (_, i) => ({
     day: i + 1,
     current: current[i]?.cumulative,
@@ -93,12 +96,12 @@ export function PaceChart({
         <CartesianGrid vertical={false} stroke="var(--line)" />
         <XAxis dataKey="day" {...axis} />
         <YAxis tickFormatter={compact} width={48} {...axis} />
-        <Tooltip {...tooltipStyle} labelFormatter={(d) => `Day ${d}`} formatter={(v, name) => [formatMoney(Number(v), currency), name]} />
+        <Tooltip {...tooltipStyle} labelFormatter={(d) => t("charts.day", { day: String(d) })} formatter={(v, name) => [formatMoney(Number(v), currency), name]} />
         <Legend wrapperStyle={{ fontSize: 13 }} />
-        <Line dataKey="current" name="This month" stroke="var(--neg)" strokeWidth={2.5} dot={false} connectNulls={false} />
-        <Line dataKey="previous" name="Previous month" stroke="var(--muted)" strokeWidth={1.5} dot={false} strokeDasharray="4 3" />
+        <Line dataKey="current" name={t("charts.this_month")} stroke="var(--neg)" strokeWidth={2.5} dot={false} connectNulls={false} />
+        <Line dataKey="previous" name={t("charts.previous_month")} stroke="var(--muted)" strokeWidth={1.5} dot={false} strokeDasharray="4 3" />
         {avg ? (
-          <Line dataKey="avg" name="Average pace" stroke="var(--primary)" strokeWidth={1.5} dot={false} strokeDasharray="2 4" />
+          <Line dataKey="avg" name={t("charts.average_pace")} stroke="var(--primary)" strokeWidth={1.5} dot={false} strokeDasharray="2 4" />
         ) : null}
       </LineChart>
     </ResponsiveContainer>
@@ -107,6 +110,7 @@ export function PaceChart({
 
 export function NetWorthChart({ data, currency }: { data: { month: string; net_worth: number }[]; currency: string }) {
   const falling = data.length > 1 && data[data.length - 1].net_worth < data[0].net_worth;
+  const t = useT();
   const color = falling ? "var(--neg)" : "var(--pos)";
   return (
     <ResponsiveContainer width="100%" height={260}>
@@ -123,7 +127,7 @@ export function NetWorthChart({ data, currency }: { data: { month: string; net_w
         <Tooltip
           {...tooltipStyle}
           labelFormatter={(m) => monthName(String(m), true)}
-          formatter={(v) => [formatMoney(Number(v), currency), "Net worth"]}
+          formatter={(v) => [formatMoney(Number(v), currency), t("charts.net_worth")]}
         />
         <Area dataKey="net_worth" stroke={color} strokeWidth={2.5} fill="url(#gpat)" />
       </AreaChart>

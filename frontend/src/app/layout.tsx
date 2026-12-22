@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { TransactionProvider } from "@/components/TransactionProvider";
+import { I18nProvider } from "@/lib/i18n";
 import { Nav } from "@/components/Nav";
 import "./globals.css";
 
@@ -23,12 +24,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
       <body className="min-h-full font-sans">
-        <TransactionProvider>
+        <I18nProvider>
+          <TransactionProvider>
           <div className="flex min-h-screen flex-col md:flex-row">
             <Nav />
             <main className="mx-auto w-full max-w-6xl flex-1 p-4 pb-24 sm:p-6">{children}</main>
           </div>
         </TransactionProvider>
+        </I18nProvider>
       </body>
     </html>
   );

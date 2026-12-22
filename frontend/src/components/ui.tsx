@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, type ReactNode } from "react";
 import { formatMoney } from "@/lib/format";
+import { useT, useTx } from "@/lib/i18n";
 
 export function cx(...c: (string | false | null | undefined)[]) {
   return c.filter(Boolean).join(" ");
@@ -101,6 +102,7 @@ export function Modal({ open, onClose, title, children, wide }: {
   children: ReactNode;
   wide?: boolean;
 }) {
+  const t = useT();
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current;
@@ -122,7 +124,7 @@ export function Modal({ open, onClose, title, children, wide }: {
         <div className="p-5">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-lg font-semibold">{title}</h2>
-            <button onClick={onClose} className="cursor-pointer rounded-md px-2 text-xl text-muted hover:text-fg" aria-label="Close">
+            <button onClick={onClose} className="cursor-pointer rounded-md px-2 text-xl text-muted hover:text-fg" aria-label={t("ui.close")}>
               ×
             </button>
           </div>
@@ -184,10 +186,11 @@ export function Progress({ pct, color }: { pct: number; color: string }) {
 }
 
 export function ErrorMsg({ error }: { error: unknown }) {
+  const tx = useTx();
   if (!error) return null;
   return (
     <div className="rounded-lg border border-neg/40 bg-neg/10 px-3 py-2 text-sm text-neg">
-      {error instanceof Error ? error.message : String(error)}
+      {tx("errors", error instanceof Error ? error.message : String(error))}
     </div>
   );
 }
@@ -202,5 +205,6 @@ export function PageHeader({ title, children }: { title: string; children?: Reac
 }
 
 export function Loading() {
-  return <div className="py-10 text-center text-sm text-muted">Loading…</div>;
+  const t = useT();
+  return <div className="py-10 text-center text-sm text-muted">{t("common.loading")}</div>;
 }

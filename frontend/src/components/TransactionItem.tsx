@@ -4,6 +4,7 @@ import type { Category, Account, Transaction } from "@/lib/types";
 import { formatMoney, shortDate } from "@/lib/format";
 import { useNewTransaction } from "./TransactionProvider";
 import { Money } from "./ui";
+import { useT, useTx } from "@/lib/i18n";
 
 export function TransactionItem({
   m,
@@ -18,6 +19,8 @@ export function TransactionItem({
   base: string;
   showDate?: boolean;
 }) {
+  const t = useT();
+  const tx = useTx();
   const openForm = useNewTransaction();
   const c = accounts.get(m.account_id);
   const currency = c?.currency_code ?? "";
@@ -29,13 +32,13 @@ export function TransactionItem({
     icon = exchange ? "💱" : "⇄";
     title = `${c?.name ?? "?"} → ${d?.name ?? "?"}`;
     color = "var(--primary)";
-    detail = exchange ? `Exchange · received ${formatMoney(m.destination_amount ?? 0, d!.currency_code)}` : "Transfer";
+    detail = exchange ? t("transactionItem.exchange_received", { amount: formatMoney(m.destination_amount ?? 0, d!.currency_code) }) : t("common.transfer");
   } else {
     const cat = categories.get(m.category_id ?? -1);
     icon = cat?.icon || "•";
-    title = m.note || cat?.name || "No category";
+    title = (m.note ? tx("data", m.note) : "") || (cat ? tx("data", cat.name) : "") || t("transactionItem.no_category");
     color = cat?.color ?? "#888";
-    detail = `${m.note ? `${cat?.name ?? ""} · ` : ""}${c?.name ?? "?"}`;
+    detail = `${m.note ? `${cat ? tx("data", cat.name) : ""} · ` : ""}${c?.name ?? "?"}`;
   }
 
   return (

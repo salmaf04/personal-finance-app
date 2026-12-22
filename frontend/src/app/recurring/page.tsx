@@ -6,8 +6,11 @@ import { Badge, Button, Card, Empty, ErrorMsg, Field, Input, Loading, Modal, Mon
 import { api, refreshAll, useCategories, useConfig, useAccounts, useRecurring } from "@/lib/api";
 import { formatMoney, shortDate, FREQUENCIES, todayISO } from "@/lib/format";
 import type { Recurring, RecurringIn } from "@/lib/types";
+import { useT, useTx } from "@/lib/i18n";
 
 export default function RecurringPage() {
+  const t = useT();
+  const tx = useTx();
   const { data: recurring } = useRecurring();
   const { data: accounts } = useAccounts();
   const { data: categories } = useCategories();
@@ -20,23 +23,22 @@ export default function RecurringPage() {
 
   return (
     <>
-      <PageHeader title="Recurring">
-        <Button variant="primary" onClick={() => setEditing("new")}>+ New recurring item</Button>
+      <PageHeader title={t("recurring.recurring")}>
+        <Button variant="primary" onClick={() => setEditing("new")}>{t("recurring.new_recurring_item")}</Button>
       </PageHeader>
       <p className="mb-4 text-sm text-muted">
-        Expenses and income that repeat: rent, internet, salary, a monthly remittance… When the date arrives we&apos;ll
-        notify you so you can record them with one click, and they are used to refine projections.
+        {t("recurring.intro")}
       </p>
       <PendingBanner />
       <div className="mb-5 grid grid-cols-2 gap-3">
-        <Card><div className="text-sm text-muted">Fixed expenses per month</div><div className="num mt-1 text-xl font-semibold text-neg">{formatMoney(expenseMonthly, base)}</div></Card>
-        <Card><div className="text-sm text-muted">Fixed income per month</div><div className="num mt-1 text-xl font-semibold text-pos">{formatMoney(incomeMonthly, base)}</div></Card>
+        <Card><div className="text-sm text-muted">{t("recurring.fixed_expenses_per_month")}</div><div className="num mt-1 text-xl font-semibold text-neg">{formatMoney(expenseMonthly, base)}</div></Card>
+        <Card><div className="text-sm text-muted">{t("recurring.fixed_income_per_month")}</div><div className="num mt-1 text-xl font-semibold text-pos">{formatMoney(incomeMonthly, base)}</div></Card>
       </div>
       <Card>
         {!recurring ? (
           <Loading />
         ) : !recurring.length ? (
-          <Empty>You have no recurring transactions.</Empty>
+          <Empty>{t("recurring.you_have_no_recurring_transactions")}</Empty>
         ) : (
           recurring.map((r) => {
             const c = accounts?.find((x) => x.id === r.account_id);
@@ -49,9 +51,9 @@ export default function RecurringPage() {
               >
                 <span className="text-xl">{cat?.icon || "🔁"}</span>
                 <span className="min-w-0 flex-1">
-                  <span className="block font-medium">{r.name} {!r.active && <Badge>Paused</Badge>}</span>
+                  <span className="block font-medium">{r.name} {!r.active && <Badge>{t("recurring.paused")}</Badge>}</span>
                   <span className="block text-xs text-muted">
-                    {FREQUENCIES[r.frequency]} · {cat?.name} · {c?.name} · next: {shortDate(r.next_date)}
+                    {t(FREQUENCIES[r.frequency])} · {cat ? tx("data", cat.name) : ""} · {c?.name} · {t("recurring.next", { date: shortDate(r.next_date) })}
                   </span>
                 </span>
                 <Money value={r.amount} currency={c?.currency_code} signed={r.type === "expense" ? "neg" : "pos"} className="font-semibold" />
@@ -60,7 +62,7 @@ export default function RecurringPage() {
           })
         )}
       </Card>
-      <Modal open={!!editing} onClose={() => setEditing(null)} title={editing === "new" ? "New recurring item" : "Edit recurring item"}>
+      <Modal open={!!editing} onClose={() => setEditing(null)} title={editing === "new" ? t("recurring.new_recurring_item_2") : t("recurring.edit_recurring_item")}>
         {editing && <RecurringForm r={editing === "new" ? null : editing} onDone={() => setEditing(null)} />}
       </Modal>
     </>
@@ -68,6 +70,8 @@ export default function RecurringPage() {
 }
 
 function RecurringForm({ r, onDone }: { r: Recurring | null; onDone: () => void }) {
+  const t = useT();
+  const tx = useTx();
   const { data: accounts = [] } = useAccounts();
   const { data: categories = [] } = useCategories();
   const [f, setF] = useState<RecurringIn>(
@@ -103,7 +107,7 @@ function RecurringForm({ r, onDone }: { r: Recurring | null; onDone: () => void 
     }
   }
   async function remove() {
-    if (!r || !confirm("Delete this recurring item? Transactions already recorded are kept.")) return;
+    if (!r || !confirm(t("recurring.delete_this_recurring_item_transactions"))) return;
     await api(`/recurring/${r.id}`, { method: "DELETE" });
     await refreshAll();
     onDone();
@@ -112,53 +116,53 @@ function RecurringForm({ r, onDone }: { r: Recurring | null; onDone: () => void 
   return (
     <form onSubmit={save} className="flex flex-col gap-3">
       <div className="grid grid-cols-2 overflow-hidden rounded-lg border border-line text-sm">
-        {(["expense", "income"] as const).map((t) => (
+        {(["expense", "income"] as const).map((kind) => (
           <button
             type="button"
-            key={t}
-            onClick={() => set("type", t)}
-            className={`cursor-pointer py-2 font-medium ${f.type === t ? (t === "expense" ? "bg-neg text-white" : "bg-pos text-white") : "text-muted"}`}
+            key={kind}
+            onClick={() => set("type", kind)}
+            className={`cursor-pointer py-2 font-medium ${f.type === kind ? (kind === "expense" ? "bg-neg text-white" : "bg-pos text-white") : "text-muted"}`}
           >
-            {t === "expense" ? "Expense" : "Income"}
+            {kind === "expense" ? t("common.expense") : t("common.income_one")}
           </button>
         ))}
       </div>
-      <Field label="Name">
-        <Input required autoFocus value={f.name} onChange={(e) => set("name", e.target.value)} placeholder="E.g. Internet, Rent, Salary" />
+      <Field label={t("common.name")}>
+        <Input required autoFocus value={f.name} onChange={(e) => set("name", e.target.value)} placeholder={t("recurring.e_g_internet_rent_salary")} />
       </Field>
       <div className="grid grid-cols-2 gap-3">
-        <Field label={`Amount${currency ? ` (${currency})` : ""}`}>
+        <Field label={currency ? t("common.amount_2", { currency }) : t("common.amount")}>
           <Input type="number" step="0.01" min="0.01" required value={f.amount || ""} onChange={(e) => set("amount", Number(e.target.value))} />
         </Field>
-        <Field label="Frequency">
+        <Field label={t("recurring.frequency")}>
           <Select value={f.frequency} onChange={(e) => set("frequency", e.target.value as RecurringIn["frequency"])}>
-            {Object.entries(FREQUENCIES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            {Object.entries(FREQUENCIES).map(([k, v]) => <option key={k} value={k}>{t(v)}</option>)}
           </Select>
         </Field>
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Account">
+        <Field label={t("common.account")}>
           <Select value={accountEffective} onChange={(e) => set("account_id", Number(e.target.value))}>
             {accounts.filter((c) => !c.archived || c.id === f.account_id).map((c) => <option key={c.id} value={c.id}>{c.name} ({c.currency_code})</option>)}
           </Select>
         </Field>
-        <Field label="Category">
+        <Field label={t("common.category")}>
           <Select value={catEffective} onChange={(e) => set("category_id", Number(e.target.value))}>
-            {cats.map((c) => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}
+            {cats.map((c) => <option key={c.id} value={c.id}>{c.icon} {tx("data", c.name)}</option>)}
           </Select>
         </Field>
       </div>
-      <Field label="Next date">
+      <Field label={t("recurring.next_date")}>
         <Input type="date" required value={f.next_date} onChange={(e) => set("next_date", e.target.value)} />
       </Field>
       <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={f.active} onChange={(e) => set("active", e.target.checked)} /> Active
+        <input type="checkbox" checked={f.active} onChange={(e) => set("active", e.target.checked)} /> {t("recurring.active")}
       </label>
       <ErrorMsg error={error} />
       <div className="flex gap-2">
-        <Button type="submit" variant="primary">Save</Button>
-        <Button type="button" onClick={onDone}>Cancel</Button>
-        {r && <Button type="button" variant="danger" className="ml-auto" onClick={remove}>Delete</Button>}
+        <Button type="submit" variant="primary">{t("common.save")}</Button>
+        <Button type="button" onClick={onDone}>{t("common.cancel")}</Button>
+        {r && <Button type="button" variant="danger" className="ml-auto" onClick={remove}>{t("common.delete")}</Button>}
       </div>
     </form>
   );

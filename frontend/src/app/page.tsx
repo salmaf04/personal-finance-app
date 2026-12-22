@@ -8,8 +8,11 @@ import { PendingBanner } from "@/components/PendingBanner";
 import { Button, Card, Delta, Dot, Empty, Loading, Money, PageHeader, Stat } from "@/components/ui";
 import { useCategories, useAccounts, useTransactions, useSummary } from "@/lib/api";
 import { formatMoney, monthName, ACCOUNT_TYPES, variation } from "@/lib/format";
+import { useT, useTx } from "@/lib/i18n";
 
 export default function SummaryPage() {
+  const t = useT();
+  const tx = useTx();
   const { data: r } = useSummary();
   const { data: accounts } = useAccounts();
   const { data: categories } = useCategories();
@@ -25,14 +28,13 @@ export default function SummaryPage() {
     return (
       <div className="mx-auto mt-16 max-w-md text-center">
         <div className="text-5xl">💰</div>
-        <h1 className="mt-4 text-2xl font-bold">Welcome to Personal Finance</h1>
+        <h1 className="mt-4 text-2xl font-bold">{t("overview.welcome_to_personal_finance")}</h1>
         <p className="mt-2 text-muted">
-          Start by creating your accounts: cash, cards, savings… each in its own currency. Then review the exchange rates
-          in Settings.
+          {t("overview.start_by_creating_your_accounts")}
         </p>
         <div className="mt-6 flex justify-center gap-2">
-          <Link href="/accounts"><Button variant="primary">Create my first account</Button></Link>
-          <Link href="/settings"><Button>Set up currencies</Button></Link>
+          <Link href="/accounts"><Button variant="primary">{t("overview.create_my_first_account")}</Button></Link>
+          <Link href="/settings"><Button>{t("overview.set_up_currencies")}</Button></Link>
         </div>
       </div>
     );
@@ -40,36 +42,36 @@ export default function SummaryPage() {
 
   return (
     <>
-      <PageHeader title="Summary">
-        <Button variant="primary" onClick={() => newTransaction()}>+ New transaction</Button>
+      <PageHeader title={t("overview.summary")}>
+        <Button variant="primary" onClick={() => newTransaction()}>{t("common.new_transaction")}</Button>
       </PageHeader>
 
       <PendingBanner />
 
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Total net worth" value={formatMoney(r.net_worth, base)} sub={`All accounts in ${base}`} />
+        <Stat label={t("overview.total_net_worth")} value={formatMoney(r.net_worth, base)} sub={t("overview.all_accounts_in", { currency: base })} />
         <Stat
-          label={`Income · ${monthName(r.month, true)}`}
+          label={t("overview.income", { month: monthName(r.month, true) })}
           value={formatMoney(r.month_income, base)}
           tone="pos"
-          sub={<><Delta pct={variation(r.month_income, r.previous_month_income)} upIsBad={false} /> vs previous month</>}
+          sub={<><Delta pct={variation(r.month_income, r.previous_month_income)} upIsBad={false} /> {t("overview.vs_previous_month")}</>}
         />
         <Stat
-          label={`Expenses · ${monthName(r.month, true)}`}
+          label={t("overview.expenses", { month: monthName(r.month, true) })}
           value={formatMoney(r.month_expenses, base)}
           tone="neg"
-          sub={<><Delta pct={variation(r.month_expenses, r.previous_month_expenses)} /> vs previous month</>}
+          sub={<><Delta pct={variation(r.month_expenses, r.previous_month_expenses)} /> {t("overview.vs_previous_month")}</>}
         />
         <Stat
-          label="Month balance"
+          label={t("overview.month_balance")}
           value={formatMoney(r.month_savings, base)}
           tone={r.month_savings >= 0 ? "pos" : "neg"}
-          sub={r.month_income > 0 ? `You save ${((r.month_savings / r.month_income) * 100).toFixed(0)}% of what you earn` : " "}
+          sub={r.month_income > 0 ? t("overview.you_save_of_what_you", { pct: ((r.month_savings / r.month_income) * 100).toFixed(0) }) : " "}
         />
       </div>
 
       <div className="grid gap-5 lg:grid-cols-5">
-        <Card title="My accounts" className="lg:col-span-3" actions={<Link href="/accounts" className="text-sm text-primary">Manage →</Link>}>
+        <Card title={t("overview.my_accounts")} className="lg:col-span-3" actions={<Link href="/accounts" className="text-sm text-primary">{t("overview.manage")}</Link>}>
           {r.by_currency.map((pm) => (
             <div key={pm.currency} className="mb-3 last:mb-0">
               <div className="mb-1 flex items-baseline justify-between border-b border-line pb-1 text-xs font-semibold text-muted">
@@ -85,18 +87,18 @@ export default function SummaryPage() {
                   <div key={c.id} className="flex items-center gap-2 px-1 py-1.5 text-sm">
                     <Dot color={c.color} />
                     <span className="flex-1 truncate">{c.name}</span>
-                    <span className="text-xs text-muted">{ACCOUNT_TYPES[c.type]}</span>
+                    <span className="text-xs text-muted">{t(ACCOUNT_TYPES[c.type])}</span>
                     <Money value={c.balance} currency={c.currency_code} className={c.balance < 0 ? "text-neg" : "font-medium"} />
                   </div>
                 ))}
             </div>
           ))}
           {active.some((c) => !c.include_in_total) && (
-            <p className="mt-2 text-xs text-muted">Some accounts are not added to net worth (configurable in Accounts).</p>
+            <p className="mt-2 text-xs text-muted">{t("overview.some_accounts_are_not_added")}</p>
           )}
         </Card>
 
-        <Card title="Where am I spending this month?" className="lg:col-span-2" actions={<Link href="/analysis" className="text-sm text-primary">Analysis →</Link>}>
+        <Card title={t("overview.where_am_i_spending_this")} className="lg:col-span-2" actions={<Link href="/analysis" className="text-sm text-primary">{t("overview.analysis")}</Link>}>
           {r.top_categories.length ? (
             <>
               <CategoryDonut data={r.top_categories} currency={base} height={180} />
@@ -104,7 +106,7 @@ export default function SummaryPage() {
                 {r.top_categories.map((c) => (
                   <div key={c.category_id} className="flex items-center gap-2 text-sm">
                     <Dot color={c.color} />
-                    <span className="flex-1 truncate">{c.icon} {c.name}</span>
+                    <span className="flex-1 truncate">{c.icon} {tx("data", c.name)}</span>
                     <span className="text-xs text-muted">{c.percentage.toFixed(0)}%</span>
                     <Money value={c.total} currency={base} className="font-medium" />
                   </div>
@@ -112,15 +114,15 @@ export default function SummaryPage() {
               </div>
             </>
           ) : (
-            <Empty>No expenses yet this month.</Empty>
+            <Empty>{t("overview.no_expenses_yet_this_month")}</Empty>
           )}
         </Card>
 
-        <Card title="Last 6 months" className="lg:col-span-3">
+        <Card title={t("overview.last_6_months")} className="lg:col-span-3">
           <TrendChart data={r.trend} currency={base} height={240} />
         </Card>
 
-        <Card title="Latest transactions" className="lg:col-span-2" actions={<Link href="/transactions" className="text-sm text-primary">View all →</Link>}>
+        <Card title={t("overview.latest_transactions")} className="lg:col-span-2" actions={<Link href="/transactions" className="text-sm text-primary">{t("overview.view_all")}</Link>}>
           {latest?.items.length ? (
             <div className="-mx-2">
               {latest.items.map((m) => (
@@ -128,7 +130,7 @@ export default function SummaryPage() {
               ))}
             </div>
           ) : (
-            <Empty>No transactions yet.</Empty>
+            <Empty>{t("overview.no_transactions_yet")}</Empty>
           )}
         </Card>
       </div>
