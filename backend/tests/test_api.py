@@ -256,3 +256,29 @@ def test_reorder_rules_changes_which_one_wins(client):
     assert r.status_code == 200 and [x["id"] for x in r.json()] == [b["id"], a["id"]]
     assert txn(client, type="expense", date="2026-03-01", account_id=usd, amount=1, note="super")["category_id"] == transport
     assert client.post("/api/rules/reorder", json={"ids": [a["id"]]}).status_code == 422
+
+
+def test_net_worth_history_is_rebuilt_from_transactions_and_rates(client):
+    usd = account(client, "USD", "USD", 100)
+    cup = account(client, "CUP", "CUP", 4000)
+    food, salary = cat(client, "Food"), cat(client, "Salary")
+    txn(client, type="expense", date="2026-03-15", account_id=usd, amount=30, category_id=food)
+    txn(client, type="income", date="2026-05-02", account_id=usd, amount=50, category_id=salary)
+    # 10 USD moved to the CUP account during April (400 CUP per USD at that time)
+    txn(client, type="transfer", date="2026-04-10", account_id=usd, destination_account_id=cup, amount=10, destination_amount=4000)
+    client.post("/api/currencies/CUP/rates", json={"date": "2026-01-01", "rate": 400})
+    client.post("/api/currencies/CUP/rates", json={"date": "2026-05-01", "rate": 500})
+    client.post("/api/currencies/CUP/rates", json={"date": "2026-06-20", "rate": 400})  # the latest rate (after "today")
+
+    h = client.get("/api/analysis/net-worth-history", params={"months": 4, "today": "2026-06-10"}).json()
+    assert h["base_currency"] == "USD"
+    assert [p["month"] for p in h["points"]] == ["2026-03", "2026-04", "2026-05", "2026-06"]
+    nw = [p["net_worth"] for p in h["points"]]
+    # Mar: USD 70 + CUP 4000/400; Apr: USD 60 + CUP 8000/400; May and Jun: USD 110 + CUP 8000/500
+    assert nw == pytest.approx([80, 80, 126, 126])
+    # at the latest rate (400 CUP/USD) the currency move disappears
+    assert [p["net_worth_current_rates"] for p in h["points"]] == pytest.approx([80, 80, 130, 130])
+    assert h["points"][1]["by_currency"] == {"USD": pytest.approx(60), "CUP": pytest.approx(20)}
+    # a short window never starts before the requested months
+    short = client.get("/api/analysis/net-worth-history", params={"months": 2, "today": "2026-06-10"}).json()["points"]
+    assert [p["month"] for p in short] == ["2026-05", "2026-06"]

@@ -163,6 +163,20 @@
     "weekly": "Weekly",
     "yearly": "Yearly"
   },
+  "history": {
+    "at_current_rates": "At today's rates",
+    "change": "Change",
+    "change_rates_only": "of it from exchange-rate moves",
+    "help": "Balance at the end of each month, valued with the exchange rate of that date. The dashed line shows the same balances at today's rates, so you can tell saving apart from currency changes.",
+    "not_enough": "Not enough history yet: it needs transactions in at least two different months.",
+    "now": "Now",
+    "range_12": "12 months",
+    "range_24": "24 months",
+    "range_6": "6 months",
+    "range_all": "All",
+    "since": "Since {month}",
+    "title": "Net worth history"
+  },
   "nav": {
     "accounts": "Accounts",
     "analysis": "Analysis",

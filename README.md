@@ -38,7 +38,7 @@ Other commands:
 - **Recurring:** fixed expenses/income (rent, salary, top-ups…). The app tells you when they are due to be recorded.
 - **Auto-categorization rules:** "if the note contains X → category Y" (Settings). They fill in the category while you type a note, when the API receives a transaction without a category, and can be applied to existing transactions.
 - **Budgets:** monthly limit per category, in the base currency.
-- **Analysis:** spending by category vs previous month and average, cumulative daily spending pace, 12-month trend.
+- **Analysis:** net worth history (month-end balances rebuilt from your transactions, valued at each date's rates and at today's rates), spending by category vs previous month and average, cumulative daily spending pace, 12-month trend.
 - **Projection:** estimated end-of-month spending (spent + pending recurring + variable pace), averages, linear trend, expected savings and net worth over 12 months, months of runway and alerts.
 
 ## Data

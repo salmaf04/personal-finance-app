@@ -163,6 +163,20 @@
     "weekly": "Semanal",
     "yearly": "Anual"
   },
+  "history": {
+    "at_current_rates": "A las tasas de hoy",
+    "change": "Cambio",
+    "change_rates_only": "de eso por variaciones de tasa",
+    "help": "Saldo al cierre de cada mes, valorado con la tasa de cambio de esa fecha. La línea punteada muestra los mismos saldos a las tasas de hoy, para distinguir el ahorro de los cambios de moneda.",
+    "not_enough": "Aún no hay suficiente historial: hacen falta movimientos en al menos dos meses distintos.",
+    "now": "Ahora",
+    "range_12": "12 meses",
+    "range_24": "24 meses",
+    "range_6": "6 meses",
+    "range_all": "Todo",
+    "since": "Desde {month}",
+    "title": "Historial del patrimonio"
+  },
   "nav": {
     "accounts": "Cuentas",
     "analysis": "Análisis",

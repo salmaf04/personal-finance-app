@@ -199,3 +199,14 @@ export interface RuleApplyResult {
   matched: number;
   changed: number;
 }
+
+export interface NetWorthPoint {
+  month: string;
+  net_worth: number;
+  net_worth_current_rates: number;
+  by_currency: Record<string, number>;
+}
+export interface NetWorthHistory {
+  base_currency: string;
+  points: NetWorthPoint[];
+}

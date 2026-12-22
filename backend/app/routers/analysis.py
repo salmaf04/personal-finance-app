@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import Account
 from ..services.dates import add_months, parse_month
-from ..services.finance import Analyzer, balances, net_worth
+from ..services.converter import Converter
+from ..services.finance import Analyzer, balances, net_worth, net_worth_history
 
 router = APIRouter(prefix="/analysis", tags=["analysis"])
 
@@ -76,3 +77,11 @@ def trend(months: int = 12, until: str | None = None, today: dt.date | None = No
 @router.get("/projection")
 def projection(today: dt.date | None = None, db: Session = Depends(get_db)):
     return _analyzer(db, today).projection()
+
+
+@router.get("/net-worth-history")
+def history(months: int = 12, today: dt.date | None = None, db: Session = Depends(get_db)):
+    """Month-end net worth for the last `months` months (see `net_worth_history`)."""
+    conv = Converter(db)
+    points = net_worth_history(db, conv, max(1, min(months, 120)), today or dt.date.today())
+    return {"base_currency": conv.base, "points": points}

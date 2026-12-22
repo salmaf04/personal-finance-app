@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { PaceChart, TrendChart } from "@/components/charts";
+import { NetWorthHistoryCard } from "@/components/NetWorthHistoryCard";
 import { Button, Card, Delta, Dot, Empty, Input, Loading, Money, PageHeader, Progress, Stat } from "@/components/ui";
 import { useMonthAnalysis, useConfig, useTrend } from "@/lib/api";
 import { formatMoney, currentMonth, monthName, addMonths, variation } from "@/lib/format";
@@ -122,6 +123,8 @@ export default function AnalysisPage() {
                 </div>
               )}
             </Card>
+
+            <NetWorthHistoryCard />
           </div>
         </>
       )}

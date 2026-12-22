@@ -50,6 +50,54 @@ def net_worth(db: Session, conv: Converter, bal: dict[int, Decimal] | None = Non
     return total
 
 
+def net_worth_history(db: Session, conv: Converter, months: int, today: dt.date) -> list[dict]:
+    """Month-end net worth, rebuilt from the account balances and every transaction up to each month end.
+
+    Each point is valued two ways: with the exchange rates in effect at that date (`net_worth`), and with
+    today's rates (`net_worth_current_rates`). The gap between the two lines is the effect of currency moves.
+    The series starts at the first month with activity (at most `months` months back).
+    """
+    accounts = {a.id: a for a in db.scalars(select(Account).where(Account.include_in_total.is_(True)))}
+    balance = {a.id: a.initial_balance for a in accounts.values()}
+    txs = list(
+        db.scalars(select(Transaction).where(Transaction.date <= today).order_by(Transaction.date, Transaction.id))
+    )
+    current = today.replace(day=1)
+    first = max(txs[0].date.replace(day=1) if txs else current, add_months(current, -(max(months, 1) - 1)))
+
+    def apply(tx: Transaction) -> None:
+        if tx.type == "transfer":
+            if tx.account_id in balance:
+                balance[tx.account_id] -= tx.amount
+            if tx.destination_account_id in balance and tx.destination_amount is not None:
+                balance[tx.destination_account_id] += tx.destination_amount
+        elif tx.account_id in balance:
+            balance[tx.account_id] += tx.amount if tx.type == "income" else -tx.amount
+
+    points, i, month = [], 0, first
+    while month <= current:
+        end = min(month_range(month)[1], today)
+        while i < len(txs) and txs[i].date <= end:
+            apply(txs[i])
+            i += 1
+        by_currency: dict[str, Decimal] = defaultdict(lambda: ZERO)
+        at_current_rates = ZERO
+        for account_id, amount in balance.items():
+            code = accounts[account_id].currency_code
+            by_currency[code] += conv.to_base(amount, code, end)
+            at_current_rates += conv.to_base(amount, code)
+        points.append(
+            {
+                "month": month_key(month),
+                "net_worth": sum(by_currency.values(), ZERO),
+                "net_worth_current_rates": at_current_rates,
+                "by_currency": dict(by_currency),
+            }
+        )
+        month = add_months(month, 1)
+    return points
+
+
 def base_value(m: Transaction, conv: Converter, currencies: dict[int, str]) -> Decimal:
     return conv.to_base(m.amount, currencies.get(m.account_id, conv.base), m.date)
 
