@@ -1,0 +1,19 @@
+{
+  "name": "personal-finance",
+  "private": true,
+  "scripts": {
+    "bootstrap": "pnpm install && pnpm --dir frontend install && uv --directory backend sync",
+    "dev": "concurrently -k -n api,web -c blue,green \"pnpm dev:api\" \"pnpm dev:web\"",
+    "dev:api": "uv --directory backend run uvicorn app.main:app --reload --port 8765",
+    "dev:web": "pnpm --dir frontend dev",
+    "start": "concurrently -k -n api,web -c blue,green \"pnpm start:api\" \"pnpm start:web\"",
+    "start:api": "uv --directory backend run uvicorn app.main:app --port 8765",
+    "start:web": "pnpm --dir frontend start",
+    "test": "uv --directory backend run pytest -q",
+    "build": "pnpm --dir frontend build"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  },
+  "packageManager": "pnpm@10.27.0"
+}

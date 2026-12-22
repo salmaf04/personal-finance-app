@@ -1,0 +1,62 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #f4f6fa;
+  --surface: #ffffff;
+  --surface-2: #f7f8fb;
+  --fg: #1b2230;
+  --muted: #687389;
+  --line: #e3e7ef;
+  --primary: #3d6df2;
+  --primary-fg: #ffffff;
+  --pos: #188a57;
+  --neg: #d23f36;
+  --warn: #c98a06;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #10131a;
+    --surface: #181d26;
+    --surface-2: #1f2530;
+    --fg: #e6e9f0;
+    --muted: #8f98ab;
+    --line: #2a3140;
+    --primary: #6b8fff;
+    --primary-fg: #0d1220;
+    --pos: #3ccf8e;
+    --neg: #ff6b61;
+    --warn: #f2c14e;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-primary: var(--primary);
+  --color-primary-fg: var(--primary-fg);
+  --color-pos: var(--pos);
+  --color-neg: var(--neg);
+  --color-warn: var(--warn);
+  --font-sans: var(--font-geist-sans), system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+input,
+select,
+textarea {
+  color-scheme: light dark;
+}
