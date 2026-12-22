@@ -16,6 +16,20 @@ export function RulesCard() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
 
+  /** Moves a rule up/down: the order decides which rule wins when several match the same note. */
+  async function move(index: number, delta: number) {
+    if (!rules) return;
+    const ids = rules.map((r) => r.id);
+    [ids[index], ids[index + delta]] = [ids[index + delta], ids[index]];
+    setError(null);
+    try {
+      await api("/rules/reorder", { method: "POST", json: { ids } });
+      await refreshAll();
+    } catch (e) {
+      setError(e);
+    }
+  }
+
   async function applyToExisting() {
     setError(null);
     setMessage(null);
@@ -45,31 +59,53 @@ export function RulesCard() {
         </>
       }
     >
-      <p className="mb-3 text-sm text-muted">{t("rules.intro")}</p>
+      <p className="mb-3 text-sm text-muted">{t("rules.intro")} {t("rules.order_hint")}</p>
       {!rules ? (
         <Loading />
       ) : !rules.length ? (
         <Empty>{t("rules.empty")}</Empty>
       ) : (
-        rules.map((r) => {
+        rules.map((r, index) => {
           const category = categories.find((c) => c.id === r.category_id);
           return (
-            <button
+            <div
               key={r.id}
-              onClick={() => setEditing(r)}
-              className={cx(
-                "flex w-full cursor-pointer flex-wrap items-center gap-2 border-b border-line px-1 py-2.5 text-left text-sm last:border-0 hover:bg-surface-2",
-                !r.active && "opacity-50",
-              )}
+              className={cx("flex items-center gap-1 border-b border-line last:border-0 hover:bg-surface-2", !r.active && "opacity-50")}
             >
-              <span className="text-muted">{t("rules.contains")}</span>
-              <b>“{r.pattern}”</b>
-              <span className="text-muted">→</span>
-              {category && <Dot color={category.color} />}
-              <span className="flex-1">{category ? `${category.icon} ${tx("data", category.name)}` : "?"}</span>
-              <Badge>{t(r.type === "expense" ? "common.expense" : "common.income_one")}</Badge>
-              {!r.active && <Badge>{t("rules.inactive")}</Badge>}
-            </button>
+              <div className="flex flex-col">
+                <button
+                  className="cursor-pointer px-1 text-xs leading-none text-muted hover:text-fg disabled:cursor-default disabled:opacity-25"
+                  disabled={index === 0}
+                  onClick={() => move(index, -1)}
+                  aria-label={t("rules.move_up")}
+                  title={t("rules.move_up")}
+                >
+                  ▲
+                </button>
+                <button
+                  className="cursor-pointer px-1 text-xs leading-none text-muted hover:text-fg disabled:cursor-default disabled:opacity-25"
+                  disabled={index === rules.length - 1}
+                  onClick={() => move(index, 1)}
+                  aria-label={t("rules.move_down")}
+                  title={t("rules.move_down")}
+                >
+                  ▼
+                </button>
+              </div>
+              <button
+                onClick={() => setEditing(r)}
+                className="flex min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-2 py-2.5 text-left text-sm"
+              >
+                <span className="w-5 text-xs text-muted">{index + 1}.</span>
+                <span className="text-muted">{t("rules.contains")}</span>
+                <b>“{r.pattern}”</b>
+                <span className="text-muted">→</span>
+                {category && <Dot color={category.color} />}
+                <span className="flex-1">{category ? `${category.icon} ${tx("data", category.name)}` : "?"}</span>
+                <Badge>{t(r.type === "expense" ? "common.expense" : "common.income_one")}</Badge>
+                {!r.active && <Badge>{t("rules.inactive")}</Badge>}
+              </button>
+            </div>
           );
         })
       )}

@@ -132,6 +132,10 @@ class RuleOut(ORM):
     sort_order: int
 
 
+class RuleOrderIn(BaseModel):
+    ids: list[int]
+
+
 class RuleApplyResult(BaseModel):
     matched: int
     changed: int

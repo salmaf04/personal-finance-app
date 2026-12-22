@@ -1,10 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..models import Category, Rule, Transaction
-from ..schemas import RuleApplyResult, RuleIn, RuleOut
+from ..schemas import RuleApplyResult, RuleIn, RuleOrderIn, RuleOut
 from ..services.rules import active_rules, match_rule
 
 router = APIRouter(prefix="/rules", tags=["rules"])
@@ -34,10 +34,23 @@ def list_all(db: Session = Depends(get_db)):
 def create(data: RuleIn, db: Session = Depends(get_db)):
     _validate(db, data)
     rule = Rule(**data.model_dump())
+    rule.sort_order = (db.scalar(select(func.max(Rule.sort_order))) or 0) + 1  # new rules go last
     db.add(rule)
     db.commit()
     db.refresh(rule)
     return rule
+
+
+@router.post("/reorder", response_model=list[RuleOut])
+def reorder(data: RuleOrderIn, db: Session = Depends(get_db)):
+    """Sets the priority of the rules: the first id in the list wins when several rules match."""
+    rules = {r.id: r for r in db.scalars(select(Rule))}
+    if set(data.ids) != set(rules) or len(data.ids) != len(rules):
+        raise HTTPException(422, "The list must contain every rule exactly once")
+    for position, rule_id in enumerate(data.ids):
+        rules[rule_id].sort_order = position
+    db.commit()
+    return sorted(rules.values(), key=lambda r: r.sort_order)
 
 
 @router.put("/{rule_id}", response_model=RuleOut)

@@ -244,3 +244,15 @@ def test_rules_follow_a_deleted_category_and_survive_a_backup(client):
     assert client.get("/api/rules").json() == []
     assert client.post("/api/data/import", json=backup).status_code == 200
     assert client.get("/api/rules").json()[0]["pattern"] == "pan"
+
+
+def test_reorder_rules_changes_which_one_wins(client):
+    usd = account(client, "USD", "USD")
+    food, transport = cat(client, "Food"), cat(client, "Transport")
+    a, b = rule(client, "super", food), rule(client, "super", transport)
+    assert b["sort_order"] > a["sort_order"]  # new rules go last
+    assert txn(client, type="expense", date="2026-03-01", account_id=usd, amount=1, note="super")["category_id"] == food
+    r = client.post("/api/rules/reorder", json={"ids": [b["id"], a["id"]]})
+    assert r.status_code == 200 and [x["id"] for x in r.json()] == [b["id"], a["id"]]
+    assert txn(client, type="expense", date="2026-03-01", account_id=usd, amount=1, note="super")["category_id"] == transport
+    assert client.post("/api/rules/reorder", json={"ids": [a["id"]]}).status_code == 422
