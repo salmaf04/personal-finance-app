@@ -334,6 +334,7 @@
   },
   "transactionForm": {
     "calculated_with_your_current_rate": "Calculado con tu tasa actual. Cámbialo si recibiste otra cantidad (la tasa real del cambio).",
+    "choose_a_category": "Elige una categoría",
     "chosen_by_rule": "Categoría elegida por una regla",
     "delete_this_transaction": "¿Eliminar este movimiento?",
     "e_g_groceries_gas_gift": "Ej: mercado, gasolina, regalo…",

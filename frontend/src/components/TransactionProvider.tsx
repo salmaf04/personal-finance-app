@@ -68,7 +68,7 @@ function TransactionForm({ initial, onDone }: { initial?: Transaction | Partial<
   const cats = categories.filter((c) => c.type === type && (!c.archived || c.id === categoryId));
   // A rule matching the note picks the category until the user chooses one by hand.
   const ruleCategory = !editing && !categoryTouched ? matchRule(rules, note, type, categories) : null;
-  const catSel = ruleCategory ?? (cats.some((c) => c.id === categoryId) ? categoryId : (cats[0]?.id ?? ""));
+  const catSel = ruleCategory ?? (cats.some((c) => c.id === categoryId) ? categoryId : "");
   const exchange = type === "transfer" && account && destination && account.currency_code !== destination.currency_code;
 
   // Suggested destination amount based on current rates.
@@ -95,6 +95,10 @@ function TransactionForm({ initial, onDone }: { initial?: Transaction | Partial<
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    if (type !== "transfer" && catSel === "") {
+      setError(new Error(t("transactionForm.choose_a_category")));
+      return;
+    }
     setSaving(true);
     const body: TransactionIn = {
       type,
@@ -124,6 +128,12 @@ function TransactionForm({ initial, onDone }: { initial?: Transaction | Partial<
     await refreshAll();
     onDone();
   }
+
+  const noteField = (
+    <Field label={t("transactionForm.note_optional")}>
+      <Input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder={t("transactionForm.e_g_groceries_gas_gift")} />
+    </Field>
+  );
 
   return (
     <form onSubmit={save} className="flex flex-col gap-3">
@@ -178,6 +188,8 @@ function TransactionForm({ initial, onDone }: { initial?: Transaction | Partial<
         </Select>
       </Field>
 
+      {type !== "transfer" && noteField}
+
       {type === "transfer" ? (
         <>
           <Field label={t("transactionForm.to_account")}>
@@ -231,9 +243,7 @@ function TransactionForm({ initial, onDone }: { initial?: Transaction | Partial<
         </Field>
       )}
 
-      <Field label={t("transactionForm.note_optional")}>
-        <Input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder={t("transactionForm.e_g_groceries_gas_gift")} />
-      </Field>
+      {type === "transfer" && noteField}
 
       <ErrorMsg error={error} />
 

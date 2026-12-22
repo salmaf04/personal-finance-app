@@ -334,6 +334,7 @@
   },
   "transactionForm": {
     "calculated_with_your_current_rate": "Calculated with your current rate. Change it if you received a different amount (the real exchange rate).",
+    "choose_a_category": "Choose a category",
     "chosen_by_rule": "Category chosen by a rule",
     "delete_this_transaction": "Delete this transaction?",
     "e_g_groceries_gas_gift": "E.g. groceries, gas, gift…",
